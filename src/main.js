@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { THEME, buildHero, buildEnemy, buildBoss, buildProp, bake } from './theme.js';
+import { THEME, buildHero, buildEnemy, buildBoss, buildProp, bake, loadAssets } from './theme.js';
 import { initAudio, sfx, startMusic, toggleMute, isMuted, setIntense } from './audio.js';
 
 // ================= setup =================
@@ -88,7 +88,7 @@ function addShadow(root, size) {
 }
 const glowMats = {};
 function glowSprite(color, size) {
-  const m = (glowMats[color] ||= new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  const m = (glowMats[color] ||= new THREE.SpriteMaterial({ map: glowTex, color, opacity: 0.75, depthWrite: false, transparent: true }));
   const s = new THREE.Sprite(m); s.scale.setScalar(size); return s;
 }
 
@@ -101,6 +101,9 @@ const upLv = {};
 const enemies = [], bullets = [], ebullets = [], gems = [], rings = [];
 let boss = null;
 
+$('startBtn').disabled = true; $('startBtn').textContent = 'LOADING…';
+await loadAssets((p) => { $('startBtn').textContent = `LOADING ${Math.round(p * 100)}%`; });
+$('startBtn').disabled = false; $('startBtn').textContent = 'PLAY';
 const hero = buildHero();
 addShadow(hero.root, 1.6);
 scene.add(hero.root);
@@ -149,14 +152,16 @@ function spawnEnemy(type, x, z, hpMul = 1) {
   let e = (enemyPool[type] ||= []).pop();
   if (!e) {
     const m = isBoss ? buildBoss() : buildEnemy(type);
-    const baked = (bakedCache[type] ||= bake(m.body));
-    m.body.clear(); m.body.add(new THREE.Mesh(baked.geometry, baked.material));
+    if (!m.mixer) {
+      const baked = (bakedCache[type] ||= bake(m.body));
+      m.body.clear(); m.body.add(new THREE.Mesh(baked.geometry, baked.material));
+    }
     const mats = [];
     m.root.traverse((o) => {
-      if (o.isMesh && o.material.isMeshToonMaterial && !o.userData.noFlash) { o.material = o.material.clone(); mats.push(o.material); }
+      if (o.isMesh && o.material.emissive && !o.userData.noFlash) { o.material = o.material.clone(); mats.push(o.material); }
     });
     addShadow(m.root, def.r * 2.6);
-    e = { type, root: m.root, body: m.body, mats, def, boss: isBoss };
+    e = { type, root: m.root, body: m.body, mats, def, boss: isBoss, mixer: m.mixer };
     scene.add(m.root);
   }
   Object.assign(e, {
@@ -263,15 +268,15 @@ const TMAX = 220;
 const trail = []; // {x, z, t}
 let loops = 0, bestLoop = 0;
 const trailGeo = new THREE.BufferGeometry();
-const tPos = new Float32Array(TMAX * 6), tCol = new Float32Array(TMAX * 6);
+const tPos = new Float32Array(TMAX * 6), tCol = new Float32Array(TMAX * 8);
 trailGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3).setUsage(THREE.DynamicDrawUsage));
-trailGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 3).setUsage(THREE.DynamicDrawUsage));
+trailGeo.setAttribute('color', new THREE.BufferAttribute(tCol, 4).setUsage(THREE.DynamicDrawUsage));
 {
   const idx = [];
   for (let i = 0; i < TMAX - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   trailGeo.setIndex(idx);
 }
-const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
 trailMesh.frustumCulled = false;
 scene.add(trailMesh);
 const trailCol = new THREE.Color(THEME.fx.trail);
@@ -289,7 +294,7 @@ function drawTrail() {
     const f = (i + 1) / n, w = 0.06 + 0.22 * f, k = Math.min(1, (0.15 + f * f) * boost);
     tPos[i * 6] = p.x - dz * w; tPos[i * 6 + 1] = 0.07; tPos[i * 6 + 2] = p.z + dx * w;
     tPos[i * 6 + 3] = p.x + dz * w; tPos[i * 6 + 4] = 0.07; tPos[i * 6 + 5] = p.z - dx * w;
-    for (let j = 0; j < 2; j++) { tCol[i * 6 + j * 3] = trailCol.r * k; tCol[i * 6 + j * 3 + 1] = trailCol.g * k; tCol[i * 6 + j * 3 + 2] = trailCol.b * k; }
+    for (let j = 0; j < 2; j++) { const o = i * 8 + j * 4; tCol[o] = trailCol.r; tCol[o + 1] = trailCol.g; tCol[o + 2] = trailCol.b; tCol[o + 3] = Math.min(1, k * 1.1); }
   }
   trailGeo.setDrawRange(0, Math.max(0, n - 1) * 6);
   trailGeo.attributes.position.needsUpdate = true;
@@ -360,7 +365,7 @@ function closeLoop(poly) {
   }
   // visuals: flash-fill the loop + outline
   const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p[0], -p[1])));
-  const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: THEME.fx.loop, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshBasicMaterial({ color: THEME.fx.loop, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
   m.rotation.x = -Math.PI / 2; m.position.y = 0.05; scene.add(m); fills.push({ m, t: 0 });
   trailPulse = 1;
   loops++;
@@ -571,6 +576,7 @@ function resetGame() {
   rebuildOrbit();
   t = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
   hero.root.visible = true; hero.root.rotation.set(0, 0, 0); hero.body.position.y = 0;
+  if (hero.play) hero.play(hero.cfg.idle, 0);
   $('bossBar').classList.add('hidden'); setIntense(false);
   updateHud();
 }
@@ -697,9 +703,12 @@ function update(dt) {
     }
     hero.root.position.set(player.x, 0, player.z);
     hero.root.rotation.y = player.face;
-    const bob = moving ? Math.abs(Math.sin(t * 16)) * 0.12 : Math.sin(t * 3) * 0.03;
-    hero.body.position.y = bob;
-    hero.body.rotation.x = moving ? 0.18 : 0;
+    if (hero.play) hero.play(moving ? hero.cfg.run : hero.cfg.idle);
+    else {
+      const bob = moving ? Math.abs(Math.sin(t * 16)) * 0.12 : Math.sin(t * 3) * 0.03;
+      hero.body.position.y = bob;
+      hero.body.rotation.x = moving ? 0.18 : 0;
+    }
     player.inv -= dt;
     hero.root.visible = player.inv > 0 ? Math.floor(t * 20) % 2 === 0 : true;
     updateTrail();
@@ -848,6 +857,7 @@ function update(dt) {
     e.body.scale.set(1 - sq * 0.06, 1 + sq * 0.1, 1 - sq * 0.06);
     const pop = e.spawnT < 1 ? 1 + Math.sin(e.spawnT * Math.PI) * 0.3 : 1;
     e.root.scale.setScalar(Math.max(0.01, e.spawnT) * pop);
+    if (e.mixer) e.mixer.update(dt * (e.stun > 0 ? 0.2 : 1));
     e.flash -= dt;
     const on = e.flash > 0 || (e.warn > 0 && Math.floor(t * 12) % 2 === 0);
     if (on !== e.flashOn) {
@@ -1046,6 +1056,7 @@ function hurtPlayer(dmg) {
   }
   if (player.hp <= 0) {
     player.dead = true; player.hp = 0; timeScale = 0.3;
+    if (hero.play) hero.play(hero.cfg.death, 0.1, true);
     burst(player.x, 1, player.z, 0x4ee6ff, 50, 9, 0.35, 1);
     hero.root.visible = true;
     setTimeout(() => { timeScale = 1; gameOver(false); }, 1400);
@@ -1067,12 +1078,13 @@ function frame(now) {
   if (state === 'play') {
     if (hitstop > 0) hitstop -= dt;
     else update(dt * timeScale);
-    if (player.dead) { hero.root.rotation.z = Math.min(hero.root.rotation.z + dt * 3, Math.PI / 2); }
+    if (player.dead && !hero.play) { hero.root.rotation.z = Math.min(hero.root.rotation.z + dt * 3, Math.PI / 2); }
   } else if (state === 'menu') {
     hero.root.rotation.y += dt * 0.8;
     hero.body.position.y = Math.sin(now / 300) * 0.08;
   }
   const fdt = state === 'play' ? dt * timeScale : state === 'menu' ? dt : 0;
+  if (hero.mixer) hero.mixer.update(state === 'over' ? dt : fdt);
   updateParts(fdt);
   for (let i = rings.length - 1; i >= 0; i--) {
     const r = rings[i]; r.t += fdt;

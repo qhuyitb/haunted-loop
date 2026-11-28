@@ -2,6 +2,7 @@
 // Re-theming the game = editing this file.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { loadModels, bakeStatic, animated } from './models.js';
 
 export const THEME = {
   title: 'INFINITE<br>LOOP',
@@ -14,13 +15,27 @@ export const THEME = {
   eliteAt: 110, eliteBanner: '★ ELITE BUG ★',
   loseTitle: 'CRASHED',
   waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
+  // 3D models (CC0: KayKit by Kay Lousberg, Quaternius). anim = full skinned animation, else baked static pose.
+  models: {
+    hero:     { url: 'models/Mage.glb', height: 1.9, anim: true, idle: 'Idle', run: 'Running_A', death: 'Death_A' },
+    grunt:    { url: 'models/Spider.glb', height: 0.95 },
+    runner:   { url: 'models/Rat.glb', height: 0.85, pose: 'run' },
+    tank:     { url: 'models/Triceratops.glb', height: 1.6 },
+    dasher:   { url: 'models/Velociraptor.glb', height: 1.4, pose: 'run' },
+    spitter:  { url: 'models/Snake_angry.glb', height: 0.8, pose: 'attack' },
+    eraser:   { url: 'models/Wasp.glb', height: 0.9, y: 0.5, pose: 'flying' },
+    splitter: { url: 'models/Frog.glb', height: 1.0, pose: 'idle' },
+    mini:     { url: 'models/Frog.glb', height: 0.5, pose: 'idle' },
+    elite:    { url: 'models/Stegosaurus.glb', height: 2.6, anim: true, walk: 'Walk' },
+    boss:     { url: 'models/Trex.glb', height: 4.5, anim: true, walk: 'Run' },
+  },
   palette: {
-    bg: 0x1b1033, fog: 0x1b1033,
-    ground1: '#2b1f4f', ground2: '#251a45', line: '#4a3590',
-    sky: 0xb7a6ff, groundLight: 0x3a2266, sun: 0xfff0dd,
+    bg: 0x3f8f86, fog: 0x3f8f86,
+    ground1: '#9ad9b8', ground2: '#8bcfac', line: '#74ba98',
+    sky: 0xffffff, groundLight: 0x5f8a7a, sun: 0xfff4e0,
     accent: '#4ee6ff',
   },
-  fx: { fire: 0xff7a2f, missile: 0xffa040, mine: 0xff3355, boom: 0xffd166, bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x4ee6ff, loop: 0x4ee6ff },
+  fx: { fire: 0xff7a2f, missile: 0xffa040, mine: 0xff3355, boom: 0xffd166, bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x1fb6ff, loop: 0x3fd0ff },
   enemies: {
     grunt:  { hp: 20, speed: 2.7, r: 0.55, dmg: 6, xp: 1, color: 0x9dff5a },
     runner: { hp: 14, speed: 4.8, r: 0.42, dmg: 5,  xp: 1, color: 0xff9a3c },
@@ -87,7 +102,28 @@ function addEyes(g, y, z, size, spread) {
 }
 
 // Each builder returns { root, body }: root sits on the ground, body is animated (bob/squash).
+const staticGeo = {};
+export async function loadAssets(onProgress) {
+  await loadModels(THEME.models, onProgress);
+  for (const k in THEME.models) if (!THEME.models[k].anim) staticGeo[k] = bakeStatic(THEME.models[k]);
+}
+function fromModel(key) {
+  const cfg = THEME.models[key];
+  if (!cfg) return null;
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  if (cfg.anim) {
+    const a = animated(cfg, toon);
+    body.add(a.model);
+    a.play(cfg.walk || cfg.idle);
+    return { root, body, mixer: a.mixer, play: a.play, cfg };
+  }
+  body.add(new THREE.Mesh(staticGeo[key], toon(0xffffff, { vertexColors: true })));
+  return { root, body, cfg };
+}
+
 export function buildHero() {
+  const fm = fromModel('hero'); if (fm) return fm;
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const c = toon(0x4ee6ff), dark = toon(0x24305e), lite = toon(0xf4f7ff);
@@ -107,6 +143,7 @@ export function buildHero() {
 }
 
 export function buildEnemy(type) {
+  const fm = fromModel(type); if (fm) return fm;
   const d = THEME.enemies[type];
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
@@ -156,6 +193,7 @@ export function buildEnemy(type) {
 }
 
 export function buildBoss() {
+  const fm = fromModel('boss'); if (fm) return fm;
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const c = toon(THEME.boss.color), dark = toon(0x5a0d2a), gold = toon(0xffd166);
@@ -200,11 +238,11 @@ export function bake(group) {
   group.traverse((o) => {
     if (!o.isMesh) return;
     let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'color') g.deleteAttribute(k);
     g.applyMatrix4(_rel.multiplyMatrices(_inv, o.matrixWorld));
     const c = o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    if (!g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geos.push(g);
   });
   return new THREE.Mesh(mergeGeometries(geos), toon(0xffffff, { vertexColors: true }));
