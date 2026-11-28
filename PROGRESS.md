@@ -15,7 +15,7 @@
 - (see git log) GLB models commit; before that ccd515c: 4 extra weapons (boomerang, missiles, hot trail, mines) + 6 enemy types; arsenal/loop/bot tests pass, no console errors.
 
 ## In progress
-- Nothing running. GLB models done (src/models.js): hero KayKit Mage animated; swarm Quaternius critters/dinos baked static (1 draw call each); elite Stegosaurus + boss Trex animated. Bright mint palette; normal-blend glows. Props are still primitive server racks/crystals.
+- Fun/visual pass done: death pop anim, power-ups (vacuum/freeze/frenzy) from loops >=8, loop CHAIN bonus, screen flash, longer loop marks. GLB models done (src/models.js): hero KayKit Mage animated; swarm Quaternius critters/dinos baked static (1 draw call each); elite Stegosaurus + boss Trex animated. Bright mint palette; normal-blend glows. Props are still primitive server racks/crystals.
 
 ## Next
 - Get theme → retheme theme.js, swap models to GLB, add bloom, tune balance with bot test, build zip, write itch page text + AI tools list.

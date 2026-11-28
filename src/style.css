@@ -84,3 +84,7 @@ button.small { font: inherit; font-weight: 800; font-size: 15px; margin-top: 16p
 #menu { justify-content: flex-start; padding-top: 12vh; }
 .num.loop { color: var(--accent, #4ee6ff); font-size: 26px; text-shadow: 0 3px 0 #000, 0 0 14px var(--accent, #4ee6ff); }
 .num.loop.big { color: #ffe14d; font-size: 38px; text-shadow: 0 4px 0 #000, 0 0 22px #ffb300; }
+
+#flash { position: absolute; inset: 0; pointer-events: none; z-index: 4; background: #fff; opacity: 0; }
+#flash.go { animation: flash .35s ease-out; }
+@keyframes flash { 0% { opacity: .55; } 100% { opacity: 0; } }

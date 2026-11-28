@@ -170,6 +170,8 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     atk: 2.5, charge: 0, warn: 0, stun: 0, cdx: 0, cdz: 0,
   });
   e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01);
+  e.root.rotation.x = 0;
+  for (const m of e.mats) m.emissive.setRGB(0, 0, 0);
   enemies.push(e);
   return e;
 }
@@ -199,14 +201,16 @@ function fireEnemy(x, z, dx, dz, speed, dmg = 12) {
 }
 
 const gemGeo = new THREE.OctahedronGeometry(0.22);
+const POWER = { vacuum: 0xb36bff, freeze: 0x7fe3ff, frenzy: 0xff7a2f };
 const gemMats = { xp: new THREE.MeshBasicMaterial({ color: THEME.fx.gem }), big: new THREE.MeshBasicMaterial({ color: 0x5fd0ff }), heart: new THREE.MeshBasicMaterial({ color: THEME.fx.heart }) };
-const gemPool = { xp: [], big: [], heart: [] };
+for (const k in POWER) gemMats[k] = new THREE.MeshToonMaterial({ color: POWER[k], emissive: POWER[k], emissiveIntensity: 0.4 });
+const gemPool = { xp: [], big: [], heart: [], vacuum: [], freeze: [], frenzy: [] };
 function dropGem(x, z, kind, value) {
   let g = gemPool[kind].pop();
   if (!g) {
     const m = new THREE.Mesh(gemGeo, gemMats[kind]);
-    if (kind !== 'xp') m.scale.setScalar(1.6);
-    m.add(glowSprite(kind === 'heart' ? THEME.fx.heart : kind === 'big' ? 0x5fd0ff : THEME.fx.gem, 1.1));
+    if (kind !== 'xp') m.scale.setScalar(POWER[kind] ? 2.8 : 1.6);
+    m.add(glowSprite(POWER[kind] || (kind === 'heart' ? THEME.fx.heart : kind === 'big' ? 0x5fd0ff : THEME.fx.gem), POWER[kind] ? 1.6 : 1.1));
     scene.add(m); g = { m, kind };
   }
   const a = Math.random() * 6.28, s = Math.random() * 0.6;
@@ -266,7 +270,7 @@ const lines = [];
 // ================= trail lasso (core mechanic) =================
 const TMAX = 220;
 const trail = []; // {x, z, t}
-let loops = 0, bestLoop = 0;
+let loops = 0, bestLoop = 0, chain = 0, lastLoopT = -9;
 const trailGeo = new THREE.BufferGeometry();
 const tPos = new Float32Array(TMAX * 6), tCol = new Float32Array(TMAX * 8);
 trailGeo.setAttribute('position', new THREE.BufferAttribute(tPos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -377,6 +381,15 @@ function closeLoop(poly) {
     if (n >= 10) hitstop = Math.max(hitstop, 0.07);
     sfx('loop', n);
     if (n >= 20) banner(`MEGA LOOP x${n}!`, '#ffd166');
+    chain = t - lastLoopT < 2.5 ? chain + 1 : 1;
+    lastLoopT = t;
+    if (chain >= 2) {
+      score += n * 10 * chain;
+      for (let k = 0; k < chain; k++) dropGem(cx, cz, 'big', 3);
+      popNum(cx, cz + 1.2, `CHAIN x${chain}!`, 'crit');
+    }
+    if (n >= 8) { const kinds = Object.keys(POWER); dropGem(cx, cz, kinds[Math.floor(Math.random() * kinds.length)], 0); }
+    if (n >= 10) { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
   } else sfx('click');
 }
 const lineMat = new THREE.LineBasicMaterial({ color: THEME.fx.chain, transparent: true });
@@ -431,9 +444,11 @@ function damageEnemy(e, dmg, kx = 0, kz = 0, knock = 4) {
   if (e.boss) { hitstop = Math.max(hitstop, crit ? 0.04 : 0.015); updateBossBar(); }
   if (e.hp <= 0) killEnemy(e);
 }
+const dying = [];
 function killEnemy(e) {
-  e.alive = false; e.root.visible = false;
-  enemyPool[e.type].push(e);
+  e.alive = false;
+  if (e.mixer || dying.length > 60) { e.root.visible = false; enemyPool[e.type].push(e); }
+  else { e.dieT = 0; e.dvx = (Math.random() - 0.5) * 3 + e.kx * 0.3; e.dvz = (Math.random() - 0.5) * 3 + e.kz * 0.3; e.dvy = 5 + Math.random() * 3; dying.push(e); }
   kills++; score += e.def.xp * 10;
   burst(e.x, 0.6, e.z, e.def.color, e.boss ? 80 : e.def.heavy ? 22 : 12, e.boss ? 14 : 7, e.boss ? 0.5 : 0.25);
   sfx('die');
@@ -568,7 +583,9 @@ function resetGame() {
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
   Object.assign(player, { x: 0, z: 0, hp: 100, maxHp: 100, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
-  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0 };
+  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0 };
+  for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
+  lastLoopT = -9; chain = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
   trail.length = 0; loops = 0; bestLoop = 0;
@@ -719,10 +736,11 @@ function update(dt) {
   if (W.boltT <= 0 && !player.dead) {
     const target = nearestEnemy(player.x, player.z, 13);
     if (target) {
-      W.boltT = W.boltCd;
+      W.boltT = W.frenzy > 0 ? W.boltCd / 3 : W.boltCd;
       const base = Math.atan2(target.x - player.x, target.z - player.z);
-      for (let i = 0; i < W.multishot; i++) {
-        const a = base + (i - (W.multishot - 1) / 2) * 0.16;
+      const shots = W.multishot + (W.frenzy > 0 ? 2 : 0);
+      for (let i = 0; i < shots; i++) {
+        const a = base + (i - (shots - 1) / 2) * 0.16;
         fire(player.x, player.z, Math.sin(a), Math.cos(a), 22, W.boltDmg, W.pierce);
       }
       sfx('shoot');
@@ -784,6 +802,7 @@ function update(dt) {
   }
 
   updateWeapons2(dt);
+  if (W.frenzy > 0) { W.frenzy -= dt; if (Math.random() < 0.4) burst(player.x, 1.2, player.z, POWER.frenzy, 1, 3, 0.18, 0.4); }
 
   // ---- bullets ----
   for (let i = bullets.length - 1; i >= 0; i--) {
@@ -865,6 +884,16 @@ function update(dt) {
       for (const m of e.mats) m.emissive.setRGB(on ? 1 : 0, on ? (e.warn > 0 ? 0.2 : 1) : 0, on ? (e.warn > 0 ? 0.2 : 1) : 0);
     }
   }
+  for (let i = dying.length - 1; i >= 0; i--) {
+    const e = dying[i]; e.dieT += dt;
+    const k = e.dieT / 0.35;
+    if (k >= 1) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); dying.splice(i, 1); continue; }
+    e.dvy -= 30 * dt;
+    e.root.position.x += e.dvx * dt; e.root.position.z += e.dvz * dt; e.root.position.y = Math.max(0, e.root.position.y + e.dvy * dt);
+    e.root.rotation.x += dt * 14;
+    e.root.scale.setScalar(k < 0.2 ? 1 + k * 2 : 1.4 * (1 - (k - 0.2) / 0.8));
+    if (!e.flashOn) { e.flashOn = true; for (const m of e.mats) m.emissive.setRGB(1, 1, 1); }
+  }
   // compact enemy list
   for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
 
@@ -880,12 +909,13 @@ function update(dt) {
       if (d < 0.5) {
         g.m.visible = false; gemPool[g.kind].push(g); gems.splice(i, 1);
         if (g.kind === 'heart') { healPlayer(25); sfx('heal'); }
+        else if (POWER[g.kind]) usePower(g.kind);
         else { comboT = 0.6; combo++; sfx('gem', combo); gainXp(g.value); }
         continue;
       }
     }
     g.m.position.set(g.x, g.y + Math.sin(t * 4 + i) * 0.08, g.z);
-    g.m.rotation.y += dt * 3;
+    g.m.rotation.y += dt * (POWER[g.kind] ? 6 : 3);
   }
   comboT -= dt; if (comboT <= 0) combo = 0;
 
@@ -1042,6 +1072,14 @@ function bossAI(e, dt, dx, dz, d) {
   return e.speed;
 }
 
+function usePower(kind) {
+  sfx('level'); shake = Math.max(shake, 0.3);
+  addRing(player.x, player.z, POWER[kind], 14, 0.6);
+  if (kind === 'vacuum') { for (const g of gems) g.pull = true; banner('🧲 VACUUM!', '#b36bff'); }
+  else if (kind === 'freeze') { for (const e of enemies) if (e.alive) { e.stun = 3; burst(e.x, 0.8, e.z, POWER.freeze, 2, 2, 0.2, 0.5); } banner('❄️ FREEZE!', '#7fe3ff'); }
+  else { W.frenzy = 6; banner('🔥 FRENZY!', '#ff7a2f'); }
+}
+
 function hurtPlayer(dmg) {
   if (player.inv > 0 || player.dead) return;
   player.hp -= dmg; player.inv = 0.7;
@@ -1095,9 +1133,9 @@ function frame(now) {
   }
   for (let i = fills.length - 1; i >= 0; i--) {
     const f = fills[i]; f.t += fdt;
-    const k = 1 - f.t / 0.5;
+    const k = 1 - f.t / 1.4;
     if (k <= 0) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fills.splice(i, 1); continue; }
-    f.m.material.opacity = 0.6 * k;
+    f.m.material.opacity = f.t < 0.15 ? 0.75 : 0.35 * k;
   }
   drawTrail();
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -1123,7 +1161,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; },
-  setInput(x, y) { input.x = x; input.y = y; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setInput(x, y) { input.x = x; input.y = y; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();
