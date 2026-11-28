@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Game</title>
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<div id="game">
+  <div id="hud" class="hidden">
+    <div class="row">
+      <div class="bar hp"><div id="hpFill"></div><span id="hpText"></span></div>
+      <div id="timer">0:00</div>
+      <button id="muteBtn" aria-label="mute">🔊</button>
+    </div>
+    <div class="bar xp"><div id="xpFill"></div><span id="lvText">LV 1</span></div>
+    <div id="kills">0</div>
+    <div id="bossBar" class="hidden"><span id="bossName"></span><div class="bar boss"><div id="bossFill"></div></div></div>
+  </div>
+  <div id="vignette"></div>
+  <div id="joy" class="hidden"><div id="knob"></div></div>
+  <div id="nums"></div>
+  <div id="banner" class="hidden"></div>
+
+  <div id="menu" class="screen">
+    <h1 id="title"></h1>
+    <p id="subtitle"></p>
+    <div class="howto" id="howto"></div>
+    <button class="big" id="startBtn">PLAY</button>
+    <p class="best" id="bestMenu"></p>
+  </div>
+
+  <div id="levelup" class="screen hidden">
+    <h2>LEVEL UP!</h2>
+    <p class="sub">Choose one</p>
+    <div id="cards"></div>
+  </div>
+
+  <div id="over" class="screen hidden">
+    <h2 id="overTitle">GAME OVER</h2>
+    <div id="stats"></div>
+    <button class="big" id="retryBtn">RETRY</button>
+    <button class="small hidden" id="endlessBtn">KEEP GOING (ENDLESS)</button>
+  </div>
+
+  <div id="paused" class="screen hidden">
+    <h2>PAUSED</h2>
+    <button class="big" id="resumeBtn">RESUME</button>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

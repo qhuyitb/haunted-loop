@@ -1,0 +1,177 @@
+// Everything theme-specific lives here: texts, colors, models, upgrade names.
+// Re-theming the game = editing this file.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+export const THEME = {
+  title: 'INFINITE<br>LOOP',
+  subtitle: 'Draw circles. Delete bugs.',
+  howto: '👆 Drag anywhere to move. You leave a light trail<br>➰ <b>Cross your own trail</b> to close a loop:<br>every bug inside is deleted!<br>⚡ You also shoot automatically',
+  hint: 'CIRCLE THE BUGS!',
+  bossName: 'THE KERNEL PANIC',
+  bossAt: 180, // seconds until the boss arrives
+  winTitle: 'SYSTEM CLEAN!',
+  loseTitle: 'CRASHED',
+  waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
+  palette: {
+    bg: 0x1b1033, fog: 0x1b1033,
+    ground1: '#2b1f4f', ground2: '#251a45', line: '#4a3590',
+    sky: 0xb7a6ff, groundLight: 0x3a2266, sun: 0xfff0dd,
+    accent: '#4ee6ff',
+  },
+  fx: { bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x4ee6ff, loop: 0x4ee6ff },
+  enemies: {
+    grunt:  { hp: 20, speed: 2.7, r: 0.55, dmg: 6, xp: 1, color: 0x9dff5a },
+    runner: { hp: 14, speed: 4.8, r: 0.42, dmg: 5,  xp: 1, color: 0xff9a3c },
+    tank:   { hp: 60, speed: 1.7, r: 0.95, dmg: 14, xp: 5, color: 0xc65bff },
+  },
+  boss: { hp: 3200, speed: 2.3, r: 2.0, dmg: 25, xp: 60, color: 0xff3d6e },
+  upgrades: {
+    dmg:    { icon: '⚔️', name: 'Overclock',     desc: '+25% damage' },
+    rate:   { icon: '⏩', name: 'Fast Compile',  desc: '+20% fire rate' },
+    multi:  { icon: '🔱', name: 'Fork()',        desc: '+1 projectile' },
+    pierce: { icon: '🏹', name: 'Pass-through',  desc: 'Shots pierce +1 enemy' },
+    orbit:  { icon: '🌀', name: 'Firewall Ring', desc: '+1 orbiting blade' },
+    nova:   { icon: '💥', name: 'Reboot Pulse',  desc: 'Periodic shockwave (bigger each level)' },
+    chain:  { icon: '⚡', name: 'Power Surge',   desc: 'Chain lightning (+1 jump each level)' },
+    speed:  { icon: '👟', name: 'Turbo Wheels',  desc: '+12% move speed' },
+    hp:     { icon: '❤️', name: 'Extra RAM',     desc: '+25 max HP and heal 25' },
+    magnet: { icon: '🧲', name: 'Magnet',        desc: '+50% pickup range' },
+    heal:   { icon: '🩹', name: 'Patch',         desc: 'Heal 40% HP' },
+    trail:  { icon: '🧵', name: 'Longer Cable',  desc: 'Trail lasts longer = bigger loops' },
+    looppow:{ icon: '♾️', name: 'Infinite Loop', desc: 'Loops crush big bugs and hurt the boss more' },
+    loopblast:{ icon: '💣', name: 'Stack Overflow', desc: 'Closed loops explode outward' },
+  },
+};
+
+// ---------- shared toon material ----------
+const grad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
+grad.minFilter = grad.magFilter = THREE.NearestFilter;
+grad.needsUpdate = true;
+export const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: grad, ...extra });
+const glow = (color) => new THREE.MeshBasicMaterial({ color });
+
+const G = {
+  sphere: new THREE.SphereGeometry(1, 16, 12),
+  lowSphere: new THREE.IcosahedronGeometry(1, 1),
+  box: new THREE.BoxGeometry(1, 1, 1),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 10),
+  cone: new THREE.ConeGeometry(1, 1, 8),
+};
+const mesh = (geo, mat, s = [1, 1, 1], p = [0, 0, 0], r = [0, 0, 0]) => {
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.set(...s); m.position.set(...p); m.rotation.set(...r);
+  return m;
+};
+
+const white = glow(0xffffff), black = glow(0x111111);
+function addEyes(g, y, z, size, spread) {
+  for (const sx of [-1, 1]) {
+    const e = mesh(G.sphere, white, [size, size, size], [sx * spread, y, z]);
+    e.userData.noFlash = true;
+    const p = mesh(G.sphere, black, [0.55, 0.55, 0.55], [0, 0, 0.55]);
+    p.userData.noFlash = true;
+    e.add(p); g.add(e);
+  }
+}
+
+// Each builder returns { root, body }: root sits on the ground, body is animated (bob/squash).
+export function buildHero() {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const c = toon(0x4ee6ff), dark = toon(0x24305e), lite = toon(0xf4f7ff);
+  body.add(mesh(G.box, lite, [0.9, 0.75, 0.7], [0, 0.75, 0]));             // torso
+  body.add(mesh(G.box, c, [0.95, 0.2, 0.75], [0, 0.45, 0]));              // belt
+  body.add(mesh(G.cyl, dark, [0.22, 0.25, 0.22], [-0.3, 0.2, 0], [0, 0, Math.PI / 2])); // wheels
+  body.add(mesh(G.cyl, dark, [0.22, 0.25, 0.22], [0.3, 0.2, 0], [0, 0, Math.PI / 2]));
+  const head = mesh(G.box, lite, [0.8, 0.6, 0.7], [0, 1.45, 0]);
+  body.add(head);
+  const visor = mesh(G.box, glow(0x10183a), [0.66, 0.34, 0.05], [0, 1.47, 0.36]);
+  body.add(visor);
+  for (const sx of [-1, 1]) body.add(mesh(G.box, glow(0x4ee6ff), [0.12, 0.14, 0.03], [sx * 0.15, 1.48, 0.39]));
+  body.add(mesh(G.cyl, dark, [0.03, 0.35, 0.03], [0, 1.9, 0]));
+  body.add(mesh(G.sphere, glow(0xff5fd2), [0.09, 0.09, 0.09], [0, 2.1, 0]));
+  for (const sx of [-1, 1]) body.add(mesh(G.box, c, [0.18, 0.5, 0.2], [sx * 0.55, 0.75, 0.05], [0.3, 0, 0])); // arms
+  return { root, body };
+}
+
+export function buildEnemy(type) {
+  const d = THEME.enemies[type];
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const c = toon(d.color), dark = toon(new THREE.Color(d.color).multiplyScalar(0.45));
+  if (type === 'grunt') {
+    body.add(mesh(G.lowSphere, c, [0.55, 0.45, 0.6], [0, 0.5, 0]));
+    body.add(mesh(G.lowSphere, dark, [0.35, 0.3, 0.3], [0, 0.55, 0.45]));
+    for (let i = 0; i < 3; i++) for (const sx of [-1, 1])
+      body.add(mesh(G.cyl, dark, [0.05, 0.5, 0.05], [sx * 0.55, 0.25, -0.25 + i * 0.25], [0, 0, sx * 0.9]));
+    addEyes(body, 0.7, 0.62, 0.14, 0.15);
+  } else if (type === 'runner') {
+    body.add(mesh(G.cone, c, [0.4, 0.9, 0.4], [0, 0.45, 0], [Math.PI / 2, 0, 0]));
+    body.add(mesh(G.lowSphere, dark, [0.3, 0.3, 0.3], [0, 0.45, 0.35]));
+    for (const sx of [-1, 1]) body.add(mesh(G.box, toon(0xffffff, { transparent: true, opacity: 0.6 }), [0.5, 0.03, 0.25], [sx * 0.35, 0.7, -0.1], [0, 0, sx * 0.3]));
+    addEyes(body, 0.58, 0.55, 0.11, 0.12);
+  } else {
+    body.add(mesh(G.lowSphere, c, [0.95, 0.7, 1.05], [0, 0.75, 0]));
+    body.add(mesh(G.box, dark, [0.05, 0.5, 1.6], [0, 1.25, 0]));
+    body.add(mesh(G.lowSphere, dark, [0.5, 0.4, 0.4], [0, 0.65, 0.9]));
+    for (const sx of [-1, 1]) body.add(mesh(G.cone, toon(0xf4f7ff), [0.1, 0.45, 0.1], [sx * 0.25, 0.5, 1.25], [Math.PI / 2, 0, 0]));
+    addEyes(body, 0.95, 1.05, 0.17, 0.25);
+  }
+  return { root, body };
+}
+
+export function buildBoss() {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const c = toon(THEME.boss.color), dark = toon(0x5a0d2a), gold = toon(0xffd166);
+  body.add(mesh(G.lowSphere, c, [2, 1.6, 2], [0, 1.8, 0]));
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    body.add(mesh(G.cone, dark, [0.3, 1, 0.3], [Math.cos(a) * 1.8, 2.3, Math.sin(a) * 1.8], [Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9]));
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    body.add(mesh(G.cone, gold, [0.22, 0.6, 0.22], [Math.cos(a) * 0.6, 3.5, Math.sin(a) * 0.6]));
+  }
+  body.add(mesh(G.cyl, gold, [0.75, 0.3, 0.75], [0, 3.2, 0]));
+  body.add(mesh(G.box, glow(0x1a0010), [1.4, 0.3, 0.1], [0, 1.3, 1.95]));
+  addEyes(body, 2.1, 1.75, 0.38, 0.6);
+  return { root, body };
+}
+
+// decorative props scattered around the arena
+export function buildProp(i) {
+  const g = new THREE.Group();
+  if (i % 3 === 0) {
+    const h = 2 + (i % 5) * 0.4;
+    g.add(mesh(G.box, toon(0x2a2350), [1.2, h, 1.2], [0, h / 2, 0]));
+    for (let k = 0; k < 3; k++) g.add(mesh(G.box, glow(k % 2 ? 0x4ee6ff : 0x7dff8a), [1.22, 0.06, 0.3], [0, 0.5 + k * 0.5, 0.46]));
+  } else {
+    const m = toon(i % 2 ? 0x5bd6ff : 0xc79bff);
+    for (let k = 0; k < 3; k++) {
+      const s = 0.35 + ((i * 7 + k * 3) % 5) * 0.12;
+      g.add(mesh(G.cone, m, [s, s * 3, s], [(k - 1) * 0.5, s * 1.4, ((k * 5) % 3 - 1) * 0.3], [0, 0, (k - 1) * 0.3]));
+    }
+  }
+  return g;
+}
+
+// Merge a model group into ONE mesh with vertex colors (1 draw call per enemy instead of ~12).
+const _inv = new THREE.Matrix4(), _rel = new THREE.Matrix4();
+export function bake(group) {
+  group.updateMatrixWorld(true);
+  _inv.copy(group.matrixWorld).invert();
+  const geos = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+    g.applyMatrix4(_rel.multiplyMatrices(_inv, o.matrixWorld));
+    const c = o.material.color, n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geos.push(g);
+  });
+  return new THREE.Mesh(mergeGeometries(geos), toon(0xffffff, { vertexColors: true }));
+}
