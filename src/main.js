@@ -186,9 +186,9 @@ function fire(x, z, dx, dz, speed, dmg, pierce) {
   b.m.visible = true; b.m.position.set(x, 0.8, z); b.m.rotation.y = Math.atan2(dx, dz);
   bullets.push(b);
 }
-function fireEnemy(x, z, dx, dz, speed) {
+function fireEnemy(x, z, dx, dz, speed, dmg = 12) {
   const b = ebPool.pop() || makeBullet(true);
-  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, life: 4 });
+  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, life: 4, dmg });
   b.m.visible = true; b.m.position.set(x, 1, z); b.m.rotation.y = Math.atan2(dx, dz);
   ebullets.push(b);
 }
@@ -344,7 +344,8 @@ function closeLoop(poly) {
     if (!e.alive || !inPoly(e.x, e.z, poly)) continue;
     n++;
     if (e.boss) { damageEnemy(e, e.maxHp * 0.045 * W.loopPow / W.dmgMul); e.stun = 1.3; burst(e.x, 2, e.z, THEME.fx.loop, 30, 9); }
-    else if (e.type === 'tank' && W.loopPow < 2) damageEnemy(e, 40 * W.loopPow);
+    else if (e.def.elite) { damageEnemy(e, e.maxHp * 0.12 * W.loopPow / W.dmgMul); e.stun = 1.2; }
+    else if (e.def.heavy && W.loopPow < 2) damageEnemy(e, 40 * W.loopPow);
     else { e.hp = 0; killEnemy(e); }
   }
   for (const g of gems) if (inPoly(g.x, g.z, poly)) g.pull = true;
@@ -429,9 +430,11 @@ function killEnemy(e) {
   e.alive = false; e.root.visible = false;
   enemyPool[e.type].push(e);
   kills++; score += e.def.xp * 10;
-  burst(e.x, 0.6, e.z, e.def.color, e.boss ? 80 : e.type === 'tank' ? 22 : 12, e.boss ? 14 : 7, e.boss ? 0.5 : 0.25);
+  burst(e.x, 0.6, e.z, e.def.color, e.boss ? 80 : e.def.heavy ? 22 : 12, e.boss ? 14 : 7, e.boss ? 0.5 : 0.25);
   sfx('die');
-  if (e.type === 'tank') { shake = Math.max(shake, 0.25); dropGem(e.x, e.z, 'big', 5); }
+  if (e.type === 'splitter') for (let k = 0; k < 3; k++) { const a = k * 2.1; spawnEnemy('mini', e.x + Math.cos(a) * 0.6, e.z + Math.sin(a) * 0.6, curHpMul).spawnT = 0.6; }
+  if (e.def.elite) { sfx('bigboom'); shake = 0.7; for (let k = 0; k < 10; k++) dropGem(e.x, e.z, k < 3 ? 'heart' : 'big', 5); banner('ELITE DOWN!', '#ffd166'); }
+  else if (e.def.heavy) { shake = Math.max(shake, 0.25); dropGem(e.x, e.z, 'big', 5); }
   else if (!e.boss) dropGem(e.x, e.z, 'xp', 1);
   if (!e.boss && Math.random() < 0.012) dropGem(e.x, e.z, 'heart', 0);
   if (e.boss) onBossDead(e);
@@ -475,12 +478,16 @@ const UPG = [
   { id: 'trail', max: 4, apply: () => (W.trailTime += 1.0) },
   { id: 'looppow', max: 3, apply: () => W.loopPow++ },
   { id: 'loopblast', max: 3, apply: () => W.loopBlast++ },
+  { id: 'boom', max: 4, apply: () => W.boomLv++ },
+  { id: 'missile', max: 5, apply: () => W.missLv++ },
+  { id: 'fire', max: 4, apply: () => { W.fireLv++; trailCol.set(THEME.fx.fire); } },
+  { id: 'mine', max: 4, apply: () => W.mineLv++ },
 ];
 const HEAL = { id: 'heal', max: 999, apply: () => healPlayer(player.maxHp * 0.4) };
 
 function rollChoices() {
   const avail = UPG.filter((u) => (upLv[u.id] || 0) < u.max);
-  const weighted = avail.map((u) => ({ u, w: Math.random() * ((['orbit', 'nova', 'chain'].includes(u.id) && !upLv[u.id]) ? 1.6 : 1) }));
+  const weighted = avail.map((u) => ({ u, w: Math.random() * ((['orbit', 'nova', 'chain', 'boom', 'missile', 'fire', 'mine'].includes(u.id) && !upLv[u.id]) ? 1.6 : 1) }));
   weighted.sort((a, b) => b.w - a.w);
   const out = weighted.slice(0, 3).map((x) => x.u);
   while (out.length < 3) out.push(HEAL);
@@ -556,7 +563,9 @@ function resetGame() {
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
   Object.assign(player, { x: 0, z: 0, hp: 100, maxHp: 100, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
-  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0 };
+  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0 };
+  for (const o of projs) scene.remove(o.m); projs.length = 0;
+  trailCol.set(THEME.fx.trail);
   trail.length = 0; loops = 0; bestLoop = 0;
   for (const k in upLv) delete upLv[k];
   rebuildOrbit();
@@ -596,7 +605,7 @@ $('muteBtn').addEventListener('click', (e) => { e.stopPropagation(); initAudio()
 $('bestMenu').textContent = localStorage.getItem('best') ? 'Best score: ' + localStorage.getItem('best') : '';
 
 // ================= director =================
-let spawnAcc = 0;
+let spawnAcc = 0, curHpMul = 1;
 const firedEvents = new Set();
 function spawnPoint(minD = 15, maxD = 18) {
   const a = Math.random() * 6.28, d = minD + Math.random() * (maxD - minD);
@@ -606,7 +615,7 @@ function spawnPoint(minD = 15, maxD = 18) {
   return [x, z];
 }
 function director(dt) {
-  const hpMul = 1 + t / 110 + (endless ? (t - THEME.bossAt) / 40 : 0);
+  const hpMul = curHpMul = 1 + t / 110 + (endless ? (t - THEME.bossAt) / 40 : 0);
   // scripted swarm rings
   for (const k in THEME.waveBanners) {
     if (t >= +k && !firedEvents.has(k)) {
@@ -617,6 +626,12 @@ function director(dt) {
         if (Math.hypot(x, z) < R - 0.5) spawnEnemy(+k > 120 ? 'runner' : 'grunt', x, z, hpMul);
       }
     }
+  }
+  if (t >= THEME.eliteAt && !firedEvents.has('elite')) {
+    firedEvents.add('elite');
+    const [x, z] = spawnPoint(12, 13);
+    spawnEnemy('elite', x, z, hpMul);
+    banner(THEME.eliteBanner, '#ffb000'); sfx('warn'); shake = 0.4;
   }
   if (!bossSpawned && t >= THEME.bossAt) {
     bossSpawned = true;
@@ -632,9 +647,17 @@ function director(dt) {
   while (spawnAcc >= 1 && enemies.length < 200) {
     spawnAcc -= 1;
     const r = Math.random();
-    let type = 'grunt';
-    if (t > 25 && r < 0.22 + Math.min(t / 600, 0.15)) type = 'runner';
-    else if (t > 60 && r > 0.9 - Math.min((t - 60) / 900, 0.1)) type = 'tank';
+    const table = [['grunt', 10]];
+    if (t > 25) table.push(['runner', 3 + t / 60]);
+    if (t > 40) table.push(['dasher', 2]);
+    if (t > 55) table.push(['spitter', 1.6]);
+    if (t > 60) table.push(['tank', 1 + t / 120]);
+    if (t > 75) table.push(['eraser', 1.3]);
+    if (t > 90) table.push(['splitter', 1.6]);
+    let pick = r * table.reduce((s, x) => s + x[1], 0), type = 'grunt';
+    for (const [k, w] of table) { pick -= w; if (pick <= 0) { type = k; break; } }
+    const intro = THEME.enemies[type].intro;
+    if (intro && !firedEvents.has('see_' + type)) { firedEvents.add('see_' + type); if (type !== 'grunt') banner(intro, '#' + new THREE.Color(THEME.enemies[type].color).getHexString()); }
     const [x, z] = spawnPoint();
     spawnEnemy(type, x, z, hpMul);
   }
@@ -751,6 +774,8 @@ function update(dt) {
     }
   }
 
+  updateWeapons2(dt);
+
   // ---- bullets ----
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
@@ -775,7 +800,7 @@ function update(dt) {
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     b.m.position.set(b.x, 1, b.z);
     let dead = b.life <= 0 || Math.hypot(b.x, b.z) > R + 2;
-    if (!dead && !player.dead && (b.x - player.x) ** 2 + (b.z - player.z) ** 2 < 0.6) { hurtPlayer(12); dead = true; }
+    if (!dead && !player.dead && (b.x - player.x) ** 2 + (b.z - player.z) ** 2 < 0.6) { hurtPlayer(b.dmg); dead = true; }
     if (dead) { b.m.visible = false; ebPool.push(b); ebullets.splice(i, 1); }
   }
 
@@ -788,6 +813,14 @@ function update(dt) {
     const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
     let sp = e.speed;
     if (e.boss) sp = bossAI(e, dt, dx, dz, d);
+    else if (e.stun > 0) { e.stun -= dt; sp = 0; }
+    else if (e.type === 'dasher') sp = dasherAI(e, dt, d);
+    else if (e.type === 'spitter') {
+      sp = d < 5 ? -sp * 0.7 : d < 7.5 ? 0 : sp;
+      e.atk -= dt;
+      if (e.atk <= 0 && d < 11) { e.atk = 2.8; fireEnemy(e.x, e.z, dx, dz, 6.5, e.def.dmg); sfx('spit'); }
+    } else if (e.type === 'eraser') eraseTrail(e);
+    if (e.charge > 0 && e.type === 'dasher' && e.cdx === 0 && e.cdz === 0) { e.cdx = dx; e.cdz = dz; }
     if (e.charge > 0) { e.x += e.cdx * dt * 17; e.z += e.cdz * dt * 17; }
     else { e.x += dx * sp * dt; e.z += dz * sp * dt; }
     e.x += e.kx * dt; e.z += e.kz * dt;
@@ -851,6 +884,129 @@ function update(dt) {
   if (!player.dead) director(dt);
 }
 let combo = 0, comboT = 0;
+
+function dasherAI(e, dt, d) {
+  if (e.warn > 0) { e.warn -= dt; if (e.warn <= 0) { e.charge = 0.38; e.cdx = e.cdz = 0; } return 0; }
+  if (e.charge > 0) { e.charge -= dt; return 0; }
+  e.atk -= dt;
+  if (e.atk <= 0 && d < 8) { e.warn = 0.6; e.atk = 2.6 + Math.random(); }
+  return e.speed;
+}
+function eraseTrail(e) {
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const p = trail[i];
+    if ((p.x - e.x) ** 2 + (p.z - e.z) ** 2 < 0.45) {
+      trail.splice(0, i + 1);
+      burst(p.x, 0.2, p.z, 0xffffff, 8, 4, 0.15, 0.3); sfx('cut');
+      return;
+    }
+  }
+}
+
+// ================= extra weapons: boomerang, missiles, hot trail, mines =================
+const projs = [];
+const boomGeo = new THREE.TorusGeometry(0.32, 0.1, 6, 16), boomMat = new THREE.MeshBasicMaterial({ color: THEME.fx.boom });
+const missGeo = new THREE.ConeGeometry(0.12, 0.45, 6).rotateX(Math.PI / 2), missMat = new THREE.MeshBasicMaterial({ color: THEME.fx.missile });
+const mineGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.16, 10), mineMat = new THREE.MeshBasicMaterial({ color: THEME.fx.mine });
+function addProj(kind, geo, mat, glowColor, glowSize, props) {
+  const m = new THREE.Mesh(geo, mat);
+  m.add(glowSprite(glowColor, glowSize));
+  scene.add(m);
+  const o = { kind, m, life: 99, hits: new Map(), ...props };
+  projs.push(o); return o;
+}
+function explode(x, z, rad, dmg, color) {
+  addRing(x, z, color, rad, 0.3);
+  burst(x, 0.5, z, color, 14, 7, 0.25, 0.4);
+  sfx('boom'); shake = Math.max(shake, 0.18);
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const dx = e.x - x, dz = e.z - z, d = Math.hypot(dx, dz);
+    if (d < rad + e.def.r) damageEnemy(e, dmg, dx / (d || 1), dz / (d || 1), 7);
+  }
+}
+function updateWeapons2(dt) {
+  if (player.dead) return;
+  // boomerang discs
+  if (W.boomLv > 0 && (W.boomT -= dt) <= 0) {
+    const tg = nearestEnemy(player.x, player.z, 11);
+    if (tg) {
+      W.boomT = 2.1 - W.boomLv * 0.15;
+      const base = Math.atan2(tg.x - player.x, tg.z - player.z);
+      for (let k = 0; k < W.boomLv; k++) {
+        const a = base + (k - (W.boomLv - 1) / 2) * 0.5;
+        addProj('boom', boomGeo, boomMat, THEME.fx.boom, 1.3, { x: player.x, z: player.z, dx: Math.sin(a), dz: Math.cos(a), out: 0, back: false });
+      }
+      sfx('throw');
+    }
+  }
+  // homing missiles
+  if (W.missLv > 0 && (W.missT -= dt) <= 0) {
+    W.missT = 2.6 - W.missLv * 0.2;
+    for (let k = 0; k < Math.min(W.missLv, 4); k++) {
+      const a = Math.random() * 6.28;
+      addProj('miss', missGeo, missMat, THEME.fx.missile, 0.9, { x: player.x, z: player.z, vx: Math.cos(a) * 6, vz: Math.sin(a) * 6, life: 3, target: null });
+    }
+    sfx('throw');
+  }
+  // mines
+  if (W.mineLv > 0 && (W.mineT -= dt) <= 0) {
+    W.mineT = 1.5 - W.mineLv * 0.15;
+    if (projs.filter((o) => o.kind === 'mine').length < 8 + W.mineLv * 2)
+      addProj('mine', mineGeo, mineMat, THEME.fx.mine, 1.0, { x: player.x, z: player.z, arm: 0.4, life: 20 });
+  }
+  // hot trail
+  if (W.fireLv > 0 && (W.fireT -= dt) <= 0) {
+    W.fireT = 0.25;
+    for (const e of enemies) {
+      if (!e.alive) continue;
+      const rr = (e.def.r + 0.35) ** 2;
+      for (let i = 0; i < trail.length; i += 2) {
+        const p = trail[i];
+        if ((p.x - e.x) ** 2 + (p.z - e.z) ** 2 < rr) { damageEnemy(e, 3 + W.fireLv * 3, 0, 0, 0); if (Math.random() < 0.3) burst(e.x, 0.4, e.z, THEME.fx.fire, 2, 2, 0.15, 0.3); break; }
+      }
+    }
+  }
+  for (let i = projs.length - 1; i >= 0; i--) {
+    const o = projs[i];
+    o.life -= dt;
+    let dead = o.life <= 0;
+    if (o.kind === 'boom') {
+      const sp = 13;
+      if (!o.back) { o.x += o.dx * sp * dt; o.z += o.dz * sp * dt; o.out += sp * dt; if (o.out > 7) o.back = true; }
+      else {
+        const dx = player.x - o.x, dz = player.z - o.z, d = Math.hypot(dx, dz) || 1;
+        o.x += (dx / d) * sp * 1.2 * dt; o.z += (dz / d) * sp * 1.2 * dt;
+        if (d < 0.7) dead = true;
+      }
+      o.m.position.set(o.x, 0.8, o.z); o.m.rotation.set(Math.PI / 2, 0, t * 20);
+      for (const e of enemies) {
+        if (!e.alive || (o.hits.get(e) || 0) > t) continue;
+        if ((e.x - o.x) ** 2 + (e.z - o.z) ** 2 < (e.def.r + 0.4) ** 2) { o.hits.set(e, t + 0.35); damageEnemy(e, 12 + W.boomLv * 5, o.dx, o.dz, 3); }
+      }
+    } else if (o.kind === 'miss') {
+      if (!o.target || !o.target.alive) o.target = nearestEnemy(o.x, o.z, 14);
+      if (o.target) {
+        const dx = o.target.x - o.x, dz = o.target.z - o.z, d = Math.hypot(dx, dz) || 1;
+        o.vx += (dx / d) * 40 * dt; o.vz += (dz / d) * 40 * dt;
+        const v = Math.hypot(o.vx, o.vz), max = 13;
+        if (v > max) { o.vx *= max / v; o.vz *= max / v; }
+        if (d < o.target.def.r + 0.3) { explode(o.x, o.z, 1.8, 18 + W.missLv * 6, THEME.fx.missile); dead = true; }
+      }
+      o.x += o.vx * dt; o.z += o.vz * dt;
+      o.m.position.set(o.x, 1, o.z); o.m.rotation.y = Math.atan2(o.vx, o.vz);
+      if (Math.random() < 0.5) burst(o.x, 1, o.z, 0xffffff, 1, 0.5, 0.12, 0.25);
+    } else if (o.kind === 'mine') {
+      o.arm -= dt;
+      o.m.position.set(o.x, 0.1, o.z);
+      o.m.children[0].visible = Math.floor(t * (o.arm > 0 ? 4 : 8)) % 2 === 0;
+      if (o.arm <= 0) for (const e of enemies) {
+        if (e.alive && (e.x - o.x) ** 2 + (e.z - o.z) ** 2 < (e.def.r + 0.6) ** 2) { explode(o.x, o.z, 2 + W.mineLv * 0.3, 28 + W.mineLv * 12, THEME.fx.mine); dead = true; break; }
+      }
+    }
+    if (dead) { scene.remove(o.m); projs.splice(i, 1); }
+  }
+}
 
 function bossAI(e, dt, dx, dz, d) {
   if (e.warn > 0) {
@@ -955,7 +1111,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; },
-  setInput(x, y) { input.x = x; input.y = y; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, spawn: (type, x, z) => spawnEnemy(type, x, z),
+  setInput(x, y) { input.x = x; input.y = y; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();

@@ -11,6 +11,7 @@ export const THEME = {
   bossName: 'THE KERNEL PANIC',
   bossAt: 180, // seconds until the boss arrives
   winTitle: 'SYSTEM CLEAN!',
+  eliteAt: 110, eliteBanner: '★ ELITE BUG ★',
   loseTitle: 'CRASHED',
   waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
   palette: {
@@ -19,11 +20,17 @@ export const THEME = {
     sky: 0xb7a6ff, groundLight: 0x3a2266, sun: 0xfff0dd,
     accent: '#4ee6ff',
   },
-  fx: { bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x4ee6ff, loop: 0x4ee6ff },
+  fx: { fire: 0xff7a2f, missile: 0xffa040, mine: 0xff3355, boom: 0xffd166, bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x4ee6ff, loop: 0x4ee6ff },
   enemies: {
     grunt:  { hp: 20, speed: 2.7, r: 0.55, dmg: 6, xp: 1, color: 0x9dff5a },
     runner: { hp: 14, speed: 4.8, r: 0.42, dmg: 5,  xp: 1, color: 0xff9a3c },
-    tank:   { hp: 60, speed: 1.7, r: 0.95, dmg: 14, xp: 5, color: 0xc65bff },
+    tank:   { hp: 60, speed: 1.7, r: 0.95, dmg: 14, xp: 5, color: 0xc65bff, heavy: true, intro: 'HEAVY BUGS! Upgrade Infinite Loop' },
+    dasher: { hp: 30, speed: 1.7, r: 0.6, dmg: 9, xp: 2, color: 0xff4f9a, intro: 'DASHERS! Watch them flash' },
+    spitter:{ hp: 24, speed: 2.1, r: 0.55, dmg: 6, xp: 2, color: 0x5fd0ff, intro: 'SPITTERS shoot from afar!' },
+    eraser: { hp: 18, speed: 3.5, r: 0.5, dmg: 5, xp: 2, color: 0xf4f7ff, intro: 'ERASERS cut your trail!' },
+    splitter:{ hp: 45, speed: 2.0, r: 0.75, dmg: 8, xp: 2, color: 0xffe14d, intro: 'SPLITTERS multiply!' },
+    mini:   { hp: 6, speed: 3.9, r: 0.33, dmg: 4, xp: 1, color: 0xffd23f, shape: 'grunt', scale: 0.55 },
+    elite:  { hp: 520, speed: 1.9, r: 1.5, dmg: 18, xp: 30, color: 0xffb000, shape: 'tank', scale: 1.6, heavy: true, elite: true },
   },
   boss: { hp: 3200, speed: 2.3, r: 2.0, dmg: 25, xp: 60, color: 0xff3d6e },
   upgrades: {
@@ -40,6 +47,10 @@ export const THEME = {
     heal:   { icon: '🩹', name: 'Patch',         desc: 'Heal 40% HP' },
     trail:  { icon: '🧵', name: 'Longer Cable',  desc: 'Trail lasts longer = bigger loops' },
     looppow:{ icon: '♾️', name: 'Infinite Loop', desc: 'Loops crush big bugs and hurt the boss more' },
+    boom:   { icon: '💿', name: 'Floppy Boomerang', desc: 'Throws discs that fly back (+1 disc/level)' },
+    missile:{ icon: '🚀', name: 'Homing Packets', desc: 'Seeking missiles that explode' },
+    fire:   { icon: '🔥', name: 'Hot Wire',      desc: 'Your trail burns bugs that touch it' },
+    mine:   { icon: '🧨', name: 'Logic Bomb',    desc: 'Drop mines as you run' },
     loopblast:{ icon: '💣', name: 'Stack Overflow', desc: 'Closed loops explode outward' },
   },
 };
@@ -100,24 +111,47 @@ export function buildEnemy(type) {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const c = toon(d.color), dark = toon(new THREE.Color(d.color).multiplyScalar(0.45));
-  if (type === 'grunt') {
+  const shape = d.shape || type;
+  if (shape === 'grunt') {
     body.add(mesh(G.lowSphere, c, [0.55, 0.45, 0.6], [0, 0.5, 0]));
     body.add(mesh(G.lowSphere, dark, [0.35, 0.3, 0.3], [0, 0.55, 0.45]));
     for (let i = 0; i < 3; i++) for (const sx of [-1, 1])
       body.add(mesh(G.cyl, dark, [0.05, 0.5, 0.05], [sx * 0.55, 0.25, -0.25 + i * 0.25], [0, 0, sx * 0.9]));
     addEyes(body, 0.7, 0.62, 0.14, 0.15);
-  } else if (type === 'runner') {
+  } else if (shape === 'runner') {
     body.add(mesh(G.cone, c, [0.4, 0.9, 0.4], [0, 0.45, 0], [Math.PI / 2, 0, 0]));
     body.add(mesh(G.lowSphere, dark, [0.3, 0.3, 0.3], [0, 0.45, 0.35]));
     for (const sx of [-1, 1]) body.add(mesh(G.box, toon(0xffffff, { transparent: true, opacity: 0.6 }), [0.5, 0.03, 0.25], [sx * 0.35, 0.7, -0.1], [0, 0, sx * 0.3]));
     addEyes(body, 0.58, 0.55, 0.11, 0.12);
+  } else if (shape === 'dasher') {
+    body.add(mesh(G.box, c, [0.8, 0.55, 1.2], [0, 0.5, 0], [0, Math.PI / 4, 0]));
+    body.children[body.children.length - 1].rotation.set(0.15, 0, 0);
+    for (const sx of [-1, 1]) body.add(mesh(G.cone, toon(0xf4f7ff), [0.12, 0.6, 0.12], [sx * 0.28, 0.95, 0.35], [0.6, 0, sx * 0.4]));
+    body.add(mesh(G.cone, dark, [0.35, 0.5, 0.35], [0, 0.5, -0.75], [-Math.PI / 2, 0, 0]));
+    addEyes(body, 0.7, 0.58, 0.14, 0.18);
+  } else if (shape === 'spitter') {
+    body.add(mesh(G.lowSphere, c, [0.6, 0.55, 0.6], [0, 0.6, 0]));
+    body.add(mesh(G.cyl, dark, [0.18, 0.5, 0.18], [0, 0.55, 0.6], [Math.PI / 2, 0, 0]));
+    body.add(mesh(G.sphere, glow(0x1a0010), [0.13, 0.13, 0.05], [0, 0.55, 0.86]));
+    for (const sx of [-1, 1]) body.add(mesh(G.sphere, dark, [0.15, 0.15, 0.15], [sx * 0.45, 0.95, -0.1]));
+    addEyes(body, 0.85, 0.42, 0.13, 0.2);
+  } else if (shape === 'eraser') {
+    body.add(mesh(G.box, c, [0.75, 0.5, 1.0], [0, 0.4, 0]));
+    body.add(mesh(G.box, toon(0xff6fa8), [0.77, 0.52, 0.35], [0, 0.4, -0.3]));
+    addEyes(body, 0.55, 0.5, 0.13, 0.17);
+  } else if (shape === 'splitter') {
+    for (const [x, z, s] of [[-0.3, 0, 0.42], [0.3, 0, 0.42], [0, 0.3, 0.38], [0, -0.25, 0.4]]) body.add(mesh(G.lowSphere, c, [s, s, s], [x, 0.55, z]));
+    body.add(mesh(G.lowSphere, dark, [0.3, 0.25, 0.25], [0, 0.5, 0.6]));
+    addEyes(body, 0.8, 0.55, 0.14, 0.18);
   } else {
     body.add(mesh(G.lowSphere, c, [0.95, 0.7, 1.05], [0, 0.75, 0]));
     body.add(mesh(G.box, dark, [0.05, 0.5, 1.6], [0, 1.25, 0]));
     body.add(mesh(G.lowSphere, dark, [0.5, 0.4, 0.4], [0, 0.65, 0.9]));
     for (const sx of [-1, 1]) body.add(mesh(G.cone, toon(0xf4f7ff), [0.1, 0.45, 0.1], [sx * 0.25, 0.5, 1.25], [Math.PI / 2, 0, 0]));
     addEyes(body, 0.95, 1.05, 0.17, 0.25);
+    if (d.elite) body.add(mesh(G.cyl, toon(0xffffff), [0.45, 0.25, 0.45], [0, 1.5, 0])); // crown base
   }
+  if (d.scale) for (const ch of body.children) { ch.position.multiplyScalar(d.scale); ch.scale.multiplyScalar(d.scale); }
   return { root, body };
 }
 

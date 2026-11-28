@@ -51,6 +51,10 @@ const SFX = {
   heal: () => [660, 880].forEach((f, i) => tone(f, 0.15, 'sine', 0.08, null, sfxBus, ctx.currentTime + i * 0.07)),
   boss: () => { tone(90, 1.2, 'sawtooth', 0.18, 35); noise(1.0, 0.12, 300); },
   bigboom: () => { noise(1.2, 0.3, 700); tone(120, 1.0, 'sine', 0.3, 25); },
+  spit: () => tone(300, 0.12, 'square', 0.04, 600),
+  cut: () => { noise(0.15, 0.12, 4000, 'highpass'); tone(900, 0.15, 'sawtooth', 0.04, 200); },
+  boom: () => { noise(0.3, 0.2, 800); tone(140, 0.3, 'sine', 0.18, 40); },
+  throw: () => tone(500, 0.12, 'triangle', 0.04, 900),
   click: () => tone(900, 0.05, 'square', 0.04, 1300),
   loop: (n = 1) => {
     const steps = Math.min(2 + Math.floor(n / 3), 8);
@@ -60,7 +64,7 @@ const SFX = {
   },
   warn: () => tone(440, 0.25, 'square', 0.05, 220),
 };
-const gap = { shoot: 0.05, hit: 0.03, die: 0.04, gem: 0.025, zap: 0.06 };
+const gap = { spit: 0.08, cut: 0.1, boom: 0.05, throw: 0.08, shoot: 0.05, hit: 0.03, die: 0.04, gem: 0.025, zap: 0.06 };
 
 export function sfx(name, arg) {
   if (!ctx || muted) return;
