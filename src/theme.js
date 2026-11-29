@@ -14,6 +14,19 @@ export const THEME = {
   winTitle: 'SYSTEM CLEAN!',
   eliteAt: 110, eliteBanner: '★ ELITE BUG ★',
   loseTitle: 'CRASHED',
+  // run = 3 areas; each area boss drops a KEY that opens a gate to the next area. Lights drift from `light` to `night` over an area.
+  areaBossAt: 70,
+  areas: [
+    { name: 'HAUNTED GRAVEYARD', boss: 'elite', bossName: 'BONE STEGOSAUR', mote: 0xd8ff6a,
+      light: { bg: 0x2c2540, sky: 0xfff0dc, ground: 0x5a4a6a, sun: 0xffe2b8, hemi: 1.6, sunI: 2.4 },
+      night: { bg: 0x161238, sky: 0xaabaff, ground: 0x2a2458, sun: 0x9fb0ff, hemi: 1.15, sunI: 1.5 } },
+    { name: 'PUMPKIN WOODS', boss: 'bullking', bossName: 'THE BULL KING', mote: 0xff9a30,
+      light: { bg: 0x5a3a2a, sky: 0xffe6c0, ground: 0x6a5a2a, sun: 0xffc070, hemi: 1.7, sunI: 2.6 },
+      night: { bg: 0x3a1a30, sky: 0xffa080, ground: 0x402040, sun: 0xff7a40, hemi: 1.25, sunI: 1.9 } },
+    { name: 'BLOOD MOON CRYPT', boss: 'boss', bossName: 'THE FIRE REX', mote: 0xff5020,
+      light: { bg: 0x2a0c14, sky: 0xffc0b0, ground: 0x502030, sun: 0xff9080, hemi: 1.45, sunI: 2.2 },
+      night: { bg: 0x16040c, sky: 0xff7070, ground: 0x300810, sun: 0xff4040, hemi: 1.15, sunI: 1.8 } },
+  ],
   waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
   // 3D models (CC0: KayKit by Kay Lousberg, Quaternius). anim = full skinned animation, else baked static pose.
   models: {
@@ -33,6 +46,7 @@ export const THEME = {
     shaman:   { url: 'models/Skeleton_Mage.glb', height: 1.6, pose: 'walking_a', hide: ['Eyes'] },
     mini:     { url: 'models/Frog.glb', height: 0.5, pose: 'idle' },
     elite:    { url: 'models/Stegosaurus.glb', height: 2.6, anim: true, walk: 'Walk' },
+    bullking: { url: 'models/Bull.glb', height: 3.4, anim: true, walk: 'Gallop' },
     boss:     { url: 'models/Trex.glb', height: 4.5, anim: true, walk: 'Run' },
   },
   palette: {
@@ -51,13 +65,14 @@ export const THEME = {
     eraser: { hp: 18, speed: 3.5, r: 0.5, dmg: 5, xp: 2, color: 0xf4f7ff, move: 'fly', fly: 0.6, intro: 'ERASERS cut your trail!' },
     splitter:{ hp: 45, speed: 2.0, r: 0.75, dmg: 8, xp: 2, color: 0xffe14d, move: 'hop', intro: 'SPLITTERS multiply!' },
     snake:  { hp: 22, speed: 3.0, r: 0.5, dmg: 6, xp: 1, color: 0x6fdc5a, move: 'slither', intro: 'SNAKES slither in!' },
-    bat:    { hp: 10, speed: 5.2, r: 0.45, dmg: 5, xp: 1, color: 0x8a5cff, move: 'fly', fly: 1.5, swoop: true, intro: 'BATS swoop from the sky!' },
+    bat:    { hp: 10, speed: 5.2, r: 0.45, dmg: 4, xp: 1, color: 0x8a5cff, move: 'fly', fly: 1.5, swoop: true, intro: 'BATS swoop from the sky!' },
     ghost:  { hp: 26, speed: 2.2, r: 0.6, dmg: 7, xp: 2, color: 0xbfe9ff, move: 'fly', fly: 1.1, glow: 0x9fe8ff, skill: 'blink', intro: 'GHOSTS float through everything!' },
     wolf:   { hp: 26, speed: 5.4, r: 0.55, dmg: 7, xp: 1, color: 0xb9b9c9, move: 'run', intro: 'WOLF PACK!' },
     bull:   { hp: 90, speed: 1.8, r: 0.9, dmg: 14, xp: 4, color: 0x9a6a4a, charger: true, intro: 'BULLS charge in a straight line!' },
     skeleton:{ hp: 34, speed: 2.4, r: 0.5, dmg: 8, xp: 2, color: 0xf0ead8, intro: 'SKELETONS rise from the graves!' },
     knight: { hp: 120, speed: 1.6, r: 0.75, dmg: 15, xp: 6, color: 0xd8d2c0, heavy: true, skill: 'slam', intro: 'SKELETON KNIGHTS smash the ground!' },
     shaman: { hp: 40, speed: 2.0, r: 0.5, dmg: 7, xp: 3, color: 0xc65bff, shooter: true, spread: 3, intro: 'SKELETON MAGES cast bolts!' },
+    bullking:{ hp: 1100, speed: 2.2, r: 1.5, dmg: 18, xp: 30, color: 0xb07a50, heavy: true, elite: true, charger: true },
     mini:   { hp: 6, speed: 3.9, r: 0.33, dmg: 4, xp: 1, color: 0xffd23f, move: 'hop', shape: 'grunt', scale: 0.55 },
     elite:  { hp: 520, speed: 1.9, r: 1.5, dmg: 18, xp: 30, color: 0xffb000, shape: 'tank', scale: 1.6, heavy: true, elite: true },
   },

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { THEME, buildHero, buildEnemy, buildBoss, bake, loadAssets } from './theme.js';
-import { buildMap } from './map.js';
+import { buildMaps } from './map.js';
 import { initAudio, sfx, startMusic, toggleMute, isMuted, setIntense } from './audio.js';
 
 // ================= setup =================
@@ -26,10 +26,15 @@ scene.fog = new THREE.Fog(P_.fog, 20, 40);
 const camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.1, 200);
 const CAM_OFF = new THREE.Vector3(0, 19, 11);
 
-scene.add(new THREE.HemisphereLight(P_.sky, P_.groundLight, 1.6));
+const hemi = new THREE.HemisphereLight(P_.sky, P_.groundLight, 1.6); scene.add(hemi);
 const sun = new THREE.DirectionalLight(P_.sun, 2.2);
 sun.position.set(6, 12, 5);
-scene.add(sun);
+scene.add(sun, sun.target);
+// real shadows for hero + big monsters (swarm keeps cheap blob shadows); shadow box follows the hero
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 }); sun.shadow.bias = -0.0015;
 
 function resize() {
   const w = wrap.clientWidth, h = wrap.clientHeight;
@@ -77,10 +82,11 @@ let boss = null;
 
 $('startBtn').disabled = true; $('startBtn').textContent = 'LOADING…';
 await loadAssets((p) => { $('startBtn').textContent = `LOADING ${Math.round(p * 100)}%`; });
-await buildMap(scene, R, glowSprite);
+const world = await buildMaps(scene, R, glowSprite);
+for (const a of world.areas) for (const s of a.glows) s.userData.base = s.scale.x;
 $('startBtn').disabled = false; $('startBtn').textContent = 'PLAY';
 const hero = buildHero();
-addShadow(hero.root, 1.6);
+hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 scene.add(hero.root);
 
 // ================= hero evolution: forms at levels + one glowing relic per upgrade =================
@@ -162,6 +168,7 @@ function spawnEnemy(type, x, z, hpMul = 1) {
       if (o.isMesh && o.material.emissive && !o.userData.noFlash) { o.material = o.material.clone(); mats.push(o.material); }
     });
     const shadow = addShadow(m.root, def.r * 2.6);
+    if (isBoss || def.elite || def.heavy) m.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     if (def.glow) { const g = glowSprite(def.glow, def.r * 3.5); g.position.y = 0.4; m.body.add(g); }
     e = { type, root: m.root, body: m.body, mats, def, boss: isBoss, mixer: m.mixer, shadow };
     scene.add(m.root);
@@ -237,9 +244,10 @@ const gemGeo = new THREE.OctahedronGeometry(0.22);
 const POWER = { vacuum: 0xb36bff, freeze: 0x7fe3ff, frenzy: 0xff7a2f };
 const gemMats = { xp: new THREE.MeshBasicMaterial({ color: THEME.fx.gem }), big: new THREE.MeshBasicMaterial({ color: 0x5fd0ff }), heart: new THREE.MeshBasicMaterial({ color: THEME.fx.heart }) };
 for (const k in POWER) gemMats[k] = new THREE.MeshToonMaterial({ color: POWER[k], emissive: POWER[k], emissiveIntensity: 0.4 });
-const gemPool = { xp: [], big: [], heart: [], vacuum: [], freeze: [], frenzy: [] };
+const gemPool = { xp: [], big: [], heart: [], vacuum: [], freeze: [], frenzy: [], key: [] };
 function dropGem(x, z, kind, value) {
   let g = gemPool[kind].pop();
+  if (!g && kind === 'key') { const m = buildKey(); scene.add(m); g = { m, kind }; }
   if (!g) {
     const m = new THREE.Mesh(gemGeo, gemMats[kind]);
     if (kind !== 'xp') m.scale.setScalar(POWER[kind] ? 2.8 : 1.6);
@@ -494,7 +502,7 @@ function damageEnemy(e, dmg, kx = 0, kz = 0, knock = 4) {
   if (!e.boss) { e.kx += kx * knock; e.kz += kz * knock; }
   popNum(e.x, e.z, dmg, crit ? 'crit' : '');
   sfx('hit');
-  if (e.boss) { hitstop = Math.max(hitstop, crit ? 0.04 : 0.015); updateBossBar(); }
+  if (e === boss) { hitstop = Math.max(hitstop, crit ? 0.04 : 0.015); updateBossBar(); }
   if (e.hp <= 0) killEnemy(e);
 }
 const dying = [];
@@ -512,6 +520,7 @@ function killEnemy(e) {
   else if (!e.boss) dropGem(e.x, e.z, 'xp', 1);
   if (!e.boss && Math.random() < 0.012) dropGem(e.x, e.z, 'heart', 0);
   if (e.boss) onBossDead(e);
+  else if (e.areaBoss) onAreaBossDead(e);
 }
 
 function nearestEnemy(x, z, maxD, skip) {
@@ -656,7 +665,8 @@ function resetGame() {
   trail.length = 0; loops = 0; bestLoop = 0;
   for (const k in upLv) delete upLv[k];
   rebuildOrbit();
-  t = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
+  setArea(0); gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
+  t = 0; areaStart = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
   hero.root.visible = true; hero.root.rotation.set(0, 0, 0); hero.body.position.y = 0;
   if (hero.play) hero.play(hero.cfg.idle, 0);
   $('bossBar').classList.add('hidden'); setIntense(false);
@@ -687,13 +697,13 @@ function togglePause() {
 $('startBtn').addEventListener('click', startGame);
 $('retryBtn').addEventListener('click', startGame);
 $('resumeBtn').addEventListener('click', togglePause);
-$('endlessBtn').addEventListener('click', () => { endless = true; state = 'play'; $('over').classList.add('hidden'); banner('ENDLESS MODE', '#ffd166'); });
+$('endlessBtn').addEventListener('click', () => { endless = true; endlessAt = t; state = 'play'; $('over').classList.add('hidden'); banner('ENDLESS MODE', '#ffd166'); });
 $('muteBtn').textContent = isMuted() ? '🔇' : '🔊';
 $('muteBtn').addEventListener('click', (e) => { e.stopPropagation(); initAudio(); $('muteBtn').textContent = toggleMute() ? '🔇' : '🔊'; });
 $('bestMenu').textContent = localStorage.getItem('best') ? 'Best score: ' + localStorage.getItem('best') : '';
 
 // ================= director =================
-let spawnAcc = 0, curHpMul = 1;
+let spawnAcc = 0, curHpMul = 1, endlessAt = 0;
 const firedEvents = new Set();
 function spawnPoint(minD = 15, maxD = 18) {
   const a = Math.random() * 6.28, d = minD + Math.random() * (maxD - minD);
@@ -703,7 +713,7 @@ function spawnPoint(minD = 15, maxD = 18) {
   return [x, z];
 }
 function director(dt) {
-  const hpMul = curHpMul = 1 + t / 110 + (endless ? (t - THEME.bossAt) / 40 : 0);
+  const hpMul = curHpMul = 1 + t / 110 + (endless ? Math.max(0, t - endlessAt) / 40 : 0);
   // scripted swarm rings
   for (const k in THEME.waveBanners) {
     if (t >= +k && !firedEvents.has(k)) {
@@ -715,23 +725,22 @@ function director(dt) {
       }
     }
   }
-  for (const [at, tier] of [[60, 1], [120, 2], [240, 3]]) if (t >= at && evoTier < tier) evolveBugs(tier);
-  if (t >= THEME.eliteAt && !firedEvents.has('elite')) {
-    firedEvents.add('elite');
-    const [x, z] = spawnPoint(12, 13);
-    spawnEnemy('elite', x, z, hpMul);
-    banner(THEME.eliteBanner, '#ffb000'); sfx('warn'); shake = 0.4;
-  }
-  if (!bossSpawned && t >= THEME.bossAt) {
+  const areaT = t - areaStart, A = THEME.areas[area];
+  const tier = Math.min(3, area + (areaT >= 55 ? 1 : 0));
+  if (evoTier < tier) evolveBugs(tier);
+  if (!bossSpawned && areaT >= THEME.areaBossAt) {
     bossSpawned = true;
     const [x, z] = spawnPoint(11, 12);
-    boss = spawnEnemy('boss', x, z, 1);
+    boss = spawnEnemy(A.boss, x, z, A.boss === 'boss' ? 1 : hpMul);
+    if (A.boss !== 'boss') boss.areaBoss = true;
+    $('bossName').textContent = A.bossName;
     $('bossBar').classList.remove('hidden'); updateBossBar();
-    banner('⚠ ' + THEME.bossName + ' ⚠', '#ff5b5b'); sfx('boss'); shake = 0.6; setIntense(true);
+    banner('⚠ ' + A.bossName + ' ⚠', '#ff5b5b'); sfx('boss'); shake = 0.6; setIntense(true);
   }
   let rate = Math.min(0.8 + t * 0.04, 8);
   if (boss && boss.alive) rate *= 0.35;
-  if (endless) rate = Math.min(6 + (t - THEME.bossAt) * 0.06, 14);
+  if (gate.open) rate *= 0.6;
+  if (endless) rate = Math.min(6 + Math.max(0, t - endlessAt) * 0.06, 14);
   spawnAcc += rate * dt;
   for (const at of [50, 95, 140, 200]) if (t >= at && !firedEvents.has('pack' + at)) { // wolf pack from one side
     firedEvents.add('pack' + at); banner(THEME.enemies.wolf.intro, '#cfd3e0'); sfx('warn');
@@ -752,7 +761,7 @@ function director(dt) {
     if (t > 60) table.push(['tank', 1 + t / 120]);
     if (t > 75) table.push(['eraser', 1.3]);
     if (t > 90) table.push(['splitter', 1.6]);
-    if (t > 15) table.push(['bat', 2.5]);
+    if (t > 25) table.push(['bat', 1.5]);
     if (t > 30) table.push(['snake', 2]);
     if (t > 45) table.push(['ghost', 1.5]);
     if (t > 60) table.push(['skeleton', 3]);
@@ -778,6 +787,100 @@ function onBossDead(e) {
   banner('BOSS DOWN!', '#ffd166');
   setTimeout(() => { timeScale = 1; if (state === 'play') gameOver(true); }, 2200);
 }
+
+// ================= world: areas, boss key -> gate -> next area, time-of-day drift, ambient motes =================
+let area = 0, areaStart = 0;
+const gate = { open: false, i: 0, fx: new THREE.Group(), guide: null };
+{
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.2, 14, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  beam.position.y = 7; gate.fx.add(beam, glowSprite(0xffd166, 7));
+  gate.fx.children[1].position.y = 1.5; gate.fx.visible = false; scene.add(gate.fx);
+  const sh = new THREE.Shape(); sh.moveTo(-0.35, 0); sh.lineTo(0, 0.7); sh.lineTo(0.35, 0); sh.lineTo(0.12, 0.08); sh.lineTo(0, -0.1); sh.lineTo(-0.12, 0.08); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI);
+  gate.guide = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd166, side: THREE.DoubleSide, depthWrite: false, transparent: true }));
+  gate.guide.visible = false; scene.add(gate.guide);
+}
+function buildKey() {
+  const gold = new THREE.MeshToonMaterial({ color: 0xffc83d, emissive: 0xffa000, emissiveIntensity: 0.45 });
+  const k = new THREE.Group();
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.09, 8, 20), gold); bow.position.y = 0.45;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.8, 8), gold); shaft.position.y = -0.2;
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.08), gold); t1.position.set(0.12, -0.45, 0);
+  const t2 = t1.clone(); t2.position.y = -0.3;
+  k.add(bow, shaft, t1, t2, glowSprite(0xffd166, 2.6));
+  k.scale.setScalar(1.5);
+  return k;
+}
+function onAreaBossDead(e) {
+  boss = null; $('bossBar').classList.add('hidden'); setIntense(false);
+  dropGem(e.x, e.z, 'key', 0);
+  score += 1500; shake = 0.9; timeScale = 0.35; setTimeout(() => { timeScale = 1; }, 900);
+  banner('🗝️ KEY DROPPED! GRAB IT!', '#ffd166');
+}
+function openGate() {
+  gate.open = true; gate.i = Math.floor(Math.random() * world.gates.length);
+  const g = world.gates[gate.i];
+  gate.fx.position.set(g.x, 0, g.z); gate.fx.visible = true; gate.guide.visible = true;
+  sfx('level'); sfx('heal'); shake = Math.max(shake, 0.4);
+  banner('🚪 THE GATE IS OPEN! FOLLOW THE ARROW', '#ffd166');
+}
+function setArea(n) {
+  area = n; areaStart = t; bossSpawned = false; boss = null; gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
+  world.areas.forEach((a, i) => (a.group.visible = i === n));
+  motes.mat.color.set(THEME.areas[n].mote);
+  applyLight(0);
+}
+function warpNext() {
+  state = 'warp'; input.id = null; input.hold = false;
+  sfx('boss'); const f = $('flash'); f.style.opacity = 1;
+  setTimeout(() => {
+    let xp = 0;
+    for (const e of enemies) if (e.alive) { e.alive = false; e.root.visible = false; enemyPool[e.type].push(e); } enemies.length = 0;
+    for (const b of ebullets) { b.m.visible = false; ebPool.push(b); } ebullets.length = 0;
+    for (const g of gems) { if (g.kind === 'xp' || g.kind === 'big') xp += g.value; g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
+    player.x = 0; player.z = 0; trail.length = 0;
+    setArea(area + 1);
+    $('bossBar').classList.add('hidden');
+    f.style.opacity = 0; state = 'play';
+    banner(`AREA ${area + 1}: ${THEME.areas[area].name}`, '#ffd166');
+    healPlayer(player.maxHp * 0.25);
+    if (xp) gainXp(xp);
+  }, 500);
+}
+const _ca = new THREE.Color(), _cb = new THREE.Color();
+function applyLight(k) {
+  const A = THEME.areas[area], a = A.light, b = A.night;
+  const mix = (x, y) => _ca.set(x).lerp(_cb.set(y), k);
+  scene.background.copy(mix(a.bg, b.bg)); scene.fog.color.copy(scene.background);
+  hemi.color.copy(mix(a.sky, b.sky)); hemi.groundColor.copy(mix(a.ground, b.ground)); hemi.intensity = a.hemi + (b.hemi - a.hemi) * k;
+  sun.color.copy(mix(a.sun, b.sun)); sun.intensity = a.sunI + (b.sunI - a.sunI) * k;
+  for (const s of world.areas[area].glows) s.scale.setScalar(s.userData.base * (0.75 + 0.7 * k));
+}
+// ambient motes: fireflies (graveyard), falling leaves (woods), rising embers (crypt)
+const motes = { list: [], mat: new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }) };
+for (let i = 0; i < 60; i++) { const s = new THREE.Sprite(motes.mat); s.position.set((Math.random() - 0.5) * 28, Math.random() * 6, (Math.random() - 0.5) * 28); s.userData.p = Math.random() * 6.28; scene.add(s); motes.list.push(s); }
+function updateWorld(dt) {
+  const k = Math.min(1, (t - areaStart) / 100);
+  applyLight(k);
+  sun.position.set(player.x + 6 - 10 * k, 12 - 3 * k, player.z + 5); sun.target.position.set(player.x, 0, player.z);
+  for (const s of motes.list) {
+    const p = s.userData.p += dt;
+    if (area === 0) { s.position.x += Math.sin(p * 0.7) * dt * 0.8; s.position.z += Math.cos(p * 0.5) * dt * 0.8; s.position.y = 0.6 + Math.sin(p * 0.4) * 0.5 + (p % 3) * 0.3; s.scale.setScalar(0.25 + Math.max(0, Math.sin(p * 3)) * 0.35); }
+    else if (area === 1) { s.position.y -= dt * 1.2; s.position.x += Math.sin(p * 2) * dt * 1.5; s.scale.setScalar(0.3); if (s.position.y < 0) s.position.y = 6; }
+    else { s.position.y += dt * (1 + (p % 1)); s.position.x += Math.sin(p * 3) * dt * 0.5; s.scale.setScalar(0.2 + (p % 0.5)); if (s.position.y > 6) s.position.y = 0; }
+    for (const ax of ['x', 'z']) { const d = s.position[ax] - player[ax]; if (Math.abs(d) > 14) s.position[ax] -= Math.sign(d) * 28; }
+  }
+  if (gate.open) {
+    const g = world.gates[gate.i], dx = g.x - player.x, dz = g.z - player.z, d = Math.hypot(dx, dz);
+    gate.fx.children[0].material.opacity = 0.3 + Math.sin(t * 6) * 0.12; gate.fx.children[0].rotation.y += dt;
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) addRing(g.x, g.z, 0xffd166, 4, 0.6);
+    const a = Math.atan2(dx, dz);
+    gate.guide.position.set(player.x + Math.sin(a) * 2.7, 0.15, player.z + Math.cos(a) * 2.7); gate.guide.rotation.y = a;
+    gate.guide.scale.setScalar(1.6 + Math.sin(t * 8) * 0.15);
+    if (d < 4 && area < THEME.areas.length - 1) warpNext();
+  }
+}
+setArea(0);
 
 // ================= update =================
 function update(dt) {
@@ -1052,13 +1155,14 @@ function update(dt) {
     const g = gems[i];
     if (g.vy !== 0 || g.y > 0.5) { g.vy -= 18 * dt; g.y += g.vy * dt; if (g.y <= 0.5) { g.y = 0.5; g.vy = 0; } }
     const dx = player.x - g.x, dz = player.z - g.z, d = Math.hypot(dx, dz);
-    if (!g.pull && d < player.magnet && !player.dead) g.pull = true;
+    if (!g.pull && d < (g.kind === 'key' ? 1.6 : player.magnet) && !player.dead) g.pull = true;
     if (g.pull) {
       g.v = Math.min(g.v + dt * 40, 26);
       g.x += (dx / d) * g.v * dt; g.z += (dz / d) * g.v * dt;
       if (d < 0.5) {
         g.m.visible = false; gemPool[g.kind].push(g); gems.splice(i, 1);
         if (g.kind === 'heart') { healPlayer(25); sfx('heal'); }
+        else if (g.kind === 'key') openGate();
         else if (POWER[g.kind]) usePower(g.kind);
         else { comboT = 0.6; combo++; sfx('gem', combo); gainXp(g.value); }
         continue;
@@ -1071,6 +1175,7 @@ function update(dt) {
 
   // ---- hud ----
   $('timer').textContent = fmt(t);
+  updateWorld(dt);
   if (!player.dead) director(dt);
 }
 let combo = 0, comboT = 0;
@@ -1365,7 +1470,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
-  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, warp: (n) => setArea(n), get area() { return area; }, get gateOpen() { return gate.open; }, killBoss: () => boss && boss.alive && damageEnemy(boss, 1e7), toGate: () => { const g = world.gates[gate.i]; player.x = g.x * 0.96; player.z = g.z * 0.96; }, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();
