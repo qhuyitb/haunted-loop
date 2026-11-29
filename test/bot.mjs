@@ -25,6 +25,7 @@ const start = Date.now(); let shot = 0;
 while ((Date.now() - start) / 1000 < secs) {
   await page.waitForTimeout(500);
   const s = await page.evaluate(() => ({ st: window.__game.state, t: +window.__game.t.toFixed(1), hp: Math.round(window.__game.player.hp), lv: window.__game.level, k: window.__game.kills, loops: window.__game.loops, best: window.__game.bestLoop, en: window.__game.enemies, fps: Math.round(window.__fps) }));
+  if (s.st === 'scratch') { await page.tap('#revealBtn', { force: true }); await page.waitForTimeout(300); await page.tap('#collectBtn', { force: true }); }
   if (s.st === 'levelup') { await page.waitForTimeout(400); const n = await page.locator('.card').count(); await page.waitForTimeout(Math.random() * 1500); await page.mouse.click(200, 400); }
   if (Math.floor(s.t / 20) > shot) { shot = Math.floor(s.t / 20); console.log(JSON.stringify(s)); if (shot % 3 === 0) await page.screenshot({ path: `${out}/b-${s.t}.png` }); }
   if (s.st === 'over') { console.log('OVER', JSON.stringify(s)); await page.waitForTimeout(1500); await page.screenshot({ path: `${out}/b-over.png` }); break; }

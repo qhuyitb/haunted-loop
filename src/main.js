@@ -234,7 +234,7 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     tier, emerge: type === 'mini' ? 0 : EMERGE, enraged: false,
     x, z, kx: 0, kz: 0, hp: def.hp * hpMul, maxHp: def.hp * hpMul, flash: 0, flashOn: false, orbitCd: 0,
     phase: Math.random() * 6.28, spawnT: 0, alive: true, speed: def.speed * (0.9 + Math.random() * 0.2),
-    atk: 2.5, charge: 0, warn: 0, stun: 0, skT: undefined, slam: 0, lunge: 0, breathing: false, cdx: 0, cdz: 0, yaw: Math.atan2(player.x - x, player.z - z), hop: Math.random(), swoopT: 0,
+    atk: 2.5, charge: 0, warn: 0, stun: 0, skT: undefined, slam: 0, lunge: 0, lungeW: 0, breathing: false, cdx: 0, cdz: 0, yaw: Math.atan2(player.x - x, player.z - z), hop: Math.random(), swoopT: 0,
   });
   e.speed *= 1 + 0.1 * tier;
   e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01); e.body.position.y = 0;
@@ -743,7 +743,7 @@ function resetGame() {
   rebuildOrbit();
   setArea(0); gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
   runGold = 0; banked = false; bounty = 0; bountyGoal = 40; ticketReady = false; $('gold').textContent = 0; $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
-  t = 0; areaStart = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
+  t = 0; areaStart = 0; bossIntro = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
   hero.root.visible = true; hero.root.rotation.set(0, 0, 0); hero.body.position.y = 0;
   if (hero.play) hero.play(hero.cfg.idle, 0);
   $('bossBar').classList.add('hidden'); setIntense(false);
@@ -817,7 +817,7 @@ $('muteBtn').addEventListener('click', (e) => { e.stopPropagation(); initAudio()
 $('bestMenu').textContent = localStorage.getItem('best') ? 'Best score: ' + localStorage.getItem('best') : '';
 
 // ================= director =================
-let spawnAcc = 0, curHpMul = 1, endlessAt = 0;
+let spawnAcc = 0, curHpMul = 1, endlessAt = 0, bossIntro = 0;
 const firedEvents = new Set();
 function spawnPoint(minD = 15, maxD = 18) {
   const a = Math.random() * 6.28, d = minD + Math.random() * (maxD - minD);
@@ -844,7 +844,10 @@ function director(dt) {
   if (evoTier < tier) evolveBugs(tier);
   if (!bossSpawned && areaT >= THEME.areaBossAt) {
     bossSpawned = true;
-    const [x, z] = spawnPoint(11, 12);
+    let x = player.x + (Math.random() - 0.5) * 4, z = player.z - 7; // up the screen, in view
+    const l = Math.hypot(x, z); if (l > R - 3) { x *= (R - 3) / l; z *= (R - 3) / l; }
+    bossIntro = 2.2; timeScale = 0.35;
+    addRing(x, z, 0xff3d6e, 7, 1.2); burst(x, 0.3, z, 0x6a5a4a, 40, 8, 0.4, 1);
     boss = spawnEnemy(A.boss, x, z, A.boss === 'boss' ? 1 : hpMul);
     if (A.boss !== 'boss') boss.areaBoss = true;
     $('bossName').textContent = A.bossName;
@@ -1290,7 +1293,7 @@ function update(dt) {
     else if (e.def.shooter) {
       sp = d < 5 ? -sp * 0.7 : d < 7.5 ? 0 : sp;
       e.atk -= dt;
-      if (e.atk <= 0 && d < 11) { e.atk = 2.8; const n = e.def.spread || 1; for (let k = 0; k < n; k++) { const a = Math.atan2(dx, dz) + (k - (n - 1) / 2) * 0.25; fireEnemy(e.x, e.z, Math.sin(a), Math.cos(a), 6.5, e.def.dmg); } sfx('spit'); }
+      if (e.atk <= 0 && d < 11) { e.atk = 2.8; skillPop(e, e.def.spread ? '🔮' : '💧'); const n = e.def.spread || 1; for (let k = 0; k < n; k++) { const a = Math.atan2(dx, dz) + (k - (n - 1) / 2) * 0.25; fireEnemy(e.x, e.z, Math.sin(a), Math.cos(a), 6.5, e.def.dmg); } sfx('spit'); }
     } else if (e.type === 'eraser') eraseTrail(e);
     if (e.def.skill && e.stun <= 0) sp = enemySkill(e, dt, d, dx, dz, sp);
     // movement styles: slither = S-curve, fly = weave (+ bats swoop in and back off), hop = jump, rest
@@ -1395,32 +1398,34 @@ function update(dt) {
 let combo = 0, comboT = 0;
 
 // monster skills
+function skillPop(e, icon) { if ((e.x - player.x) ** 2 + (e.z - player.z) ** 2 < 140) popNum(e.x, e.z, icon, 'skill'); }
 function enemySkill(e, dt, d, dx, dz, sp) {
-  if (e.skT === undefined) e.skT = 2 + Math.random() * 4;
+  if (e.skT === undefined) e.skT = 0.8 + Math.random() * 2;
   e.skT -= dt;
   const k = e.def.skill;
   if (k === 'web') {
-    if (e.skT <= 0 && d < 8 && d > 2) { e.skT = 5 + Math.random() * 3; const b = fireEnemy(e.x, e.z, dx, dz, 7, 0); b.web = true; b.m.material = webMat; sfx('spit'); }
+    if (e.skT <= 0 && d < 8 && d > 2) { e.skT = 5 + Math.random() * 3; const b = fireEnemy(e.x, e.z, dx, dz, 7, 0); b.web = true; b.m.material = webMat; sfx('spit'); skillPop(e, '🕸️'); }
   } else if (k === 'blink') {
     if (e.skT <= 0 && d > 5) {
       e.skT = 4 + Math.random() * 3;
       burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4);
       const a = Math.random() * 6.28; e.x = player.x + Math.cos(a) * 3.2; e.z = player.z + Math.sin(a) * 3.2;
-      addRing(e.x, e.z, e.def.glow, 2.5, 0.4); burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4); e.spawnT = 0.3; sfx('zap');
+      addRing(e.x, e.z, e.def.glow, 2.5, 0.4); burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4); e.spawnT = 0.3; sfx('zap'); skillPop(e, '👻');
     }
   } else if (k === 'lunge') { // wolves/snakes/frogs leap at you
+    if (e.lungeW > 0) { e.lungeW -= dt; e.warn = e.lungeW; e.body.scale.y = 0.75; if (e.lungeW <= 0) { e.lunge = 0.32; e.cdx = dx; e.cdz = dz; burst(e.x, 0.2, e.z, 0xb9ab9c, 5, 3, 0.18, 0.3); } return 0; }
     if (e.lunge > 0) { e.lunge -= dt; e.x += e.cdx * dt * 15; e.z += e.cdz * dt * 15; e.body.position.y = Math.sin((1 - e.lunge / 0.32) * Math.PI) * 0.6; return 0; }
-    if (e.skT <= 0 && d < 4.5 && d > 1.2) { e.skT = 2.5 + Math.random() * 2; e.lunge = 0.32; e.cdx = dx; e.cdz = dz; e.flash = 0.1; burst(e.x, 0.2, e.z, 0xb9ab9c, 5, 3, 0.18, 0.3); }
+    if (e.skT <= 0 && d < 6 && d > 1.2) { e.skT = 2.5 + Math.random() * 2; e.lungeW = 0.35; skillPop(e, '💢'); }
   } else if (k === 'bone') {
-    if (e.skT <= 0 && d < 9) { e.skT = 3.5 + Math.random() * 2; fireEnemy(e.x, e.z, dx, dz, 8, e.def.dmg); sfx('throw'); }
+    if (e.skT <= 0 && d < 9) { e.skT = 3.5 + Math.random() * 2; fireEnemy(e.x, e.z, dx, dz, 8, e.def.dmg); sfx('throw'); skillPop(e, '💀'); }
   } else if (k === 'burrow') { // rats dig under and pop up next to you
     if (e.skT <= 0 && d > 6) {
       e.skT = 6 + Math.random() * 3; burst(e.x, 0.2, e.z, 0x8a6a4a, 12, 4, 0.22, 0.5);
       const a = Math.random() * 6.28; e.x = player.x + Math.cos(a) * 2.8; e.z = player.z + Math.sin(a) * 2.8;
-      burst(e.x, 0.2, e.z, 0x8a6a4a, 12, 4, 0.22, 0.5); e.spawnT = 0.2; sfx('cut');
+      burst(e.x, 0.2, e.z, 0x8a6a4a, 12, 4, 0.22, 0.5); e.spawnT = 0.2; sfx('cut'); skillPop(e, '🕳️');
     }
   } else if (k === 'spikes') { // stegosaur: ring of spikes
-    if (e.skT <= 0) { e.skT = 3.5; const n = 14, o = Math.random(); for (let i = 0; i < n; i++) { const a = (i + o) / n * 6.28; fireEnemy(e.x, e.z, Math.cos(a), Math.sin(a), 7, 12); } sfx('nova'); addRing(e.x, e.z, 0xffb000, 4, 0.4); }
+    if (e.skT <= 0) { e.skT = 3.5; const n = 14, o = Math.random(); for (let i = 0; i < n; i++) { const a = (i + o) / n * 6.28; fireEnemy(e.x, e.z, Math.cos(a), Math.sin(a), 7, 12); } sfx('nova'); addRing(e.x, e.z, 0xffb000, 4, 0.4); skillPop(e, '🔺'); }
   } else if (k === 'slam') {
     if (e.slam > 0) {
       e.slam -= dt; e.warn = e.slam;
@@ -1430,7 +1435,7 @@ function enemySkill(e, dt, d, dx, dz, sp) {
       }
       return 0;
     }
-    if (e.skT <= 0 && d < 3) { e.skT = 3.5; e.slam = 0.7; addRing(e.x, e.z, 0xff4060, 3.4, 0.7, false, 0.5); }
+    if (e.skT <= 0 && d < 3.5) { e.skT = 3.5; e.slam = 0.7; addRing(e.x, e.z, 0xff4060, 3.4, 0.7, false, 0.5); skillPop(e, '💥'); }
   }
   return sp;
 }
@@ -1450,7 +1455,7 @@ function dasherAI(e, dt, d) {
   if (e.warn > 0) { e.warn -= dt; if (e.warn <= 0) { e.charge = e.def.charger ? 0.75 : 0.38; e.cdx = e.cdz = 0; } return 0; }
   if (e.charge > 0) { e.charge -= dt; return 0; }
   e.atk -= dt;
-  if (e.atk <= 0 && d < (e.def.charger ? 12 : 8)) { e.warn = e.def.charger ? 0.8 : 0.6; e.atk = 2.6 + Math.random(); }
+  if (e.atk <= 0 && d < (e.def.charger ? 12 : 8)) { e.warn = e.def.charger ? 0.8 : 0.6; e.atk = 2.6 + Math.random(); skillPop(e, '⚡'); }
   return e.speed;
 }
 function eraseTrail(e) {
@@ -1681,7 +1686,9 @@ function frame(now) {
 
   // camera follow + shake
   const menu = state === 'menu';
-  camPos.set(player.x, 0, player.z).add(menu ? _v.set(0, 7, 9) : CAM_OFF);
+  if (bossIntro > 0 && state === 'play') { bossIntro -= dt; if (bossIntro <= 0) timeScale = 1; }
+  const foc = bossIntro > 0 && boss ? boss : player, fx = player.x + (foc.x - player.x) * 0.85, fz = player.z + (foc.z - player.z) * 0.85;
+  camPos.set(fx, 0, fz).add(menu ? _v.set(0, 7, 9) : bossIntro > 0 ? _v.copy(CAM_OFF).multiplyScalar(1.25) : CAM_OFF);
   camera.position.lerp(camPos, menu ? 1 : 1 - Math.pow(0.0001, dt));
   if (shake > 0) {
     shake = Math.max(0, shake - dt * 1.8);
@@ -1689,7 +1696,7 @@ function frame(now) {
     camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s;
   }
   const fovT = dash.t > 0 ? 56 : 48; if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
-  camera.lookAt(player.x, menu ? 4.2 : 0, player.z - (menu ? 0 : 1.5));
+  camera.lookAt(fx, menu ? 4.2 : 0, fz - (menu ? 0 : 1.5));
   renderer.render(scene, camera);
 }
 

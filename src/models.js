@@ -76,9 +76,10 @@ export function animated(cfg, toon) {
     if (!o.isMesh) return;
     if (cfg.show && !cfg.show.some((h) => o.name.startsWith(h)) && !(cfg.extra || []).includes(o.name)) { o.visible = false; return; }
     const m = o.material;
-    o.material = toon(m.color.getHex(), m.map ? { map: m.map } : {});
+    o.material = toon(m.color.clone().lerp(new THREE.Color(1, 1, 1), cfg.bright || 0).getHex(), m.map ? { map: m.map } : {});
     o.frustumCulled = false;
   });
+  model.updateMatrixWorld(true); // bones must have world matrices, or skinned bounds come out ~500x too big (model ends up a speck)
   const box = new THREE.Box3().setFromObject(model);
   const s = cfg.height / (box.max.y - box.min.y);
   model.scale.setScalar(s);

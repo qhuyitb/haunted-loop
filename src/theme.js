@@ -46,7 +46,7 @@ export const THEME = {
     shaman:   { url: 'models/Skeleton_Mage.glb', height: 1.6, pose: 'walking_a', hide: ['Eyes'] },
     mini:     { url: 'models/Frog.glb', height: 0.5, pose: 'idle' },
     elite:    { url: 'models/Stegosaurus.glb', height: 5.2, anim: true, walk: 'Walk' },
-    bullking: { url: 'models/Bull.glb', height: 5.5, anim: true, walk: 'Gallop' },
+    bullking: { url: 'models/Bull.glb', height: 5.5, anim: true, bright: 0.3, walk: 'Gallop' },
     boss:     { url: 'models/Trex.glb', height: 7.5, anim: true, walk: 'Run' },
   },
   // playable heroes: own auto-weapon, own dash skill (the one button), weapon evolves at hero forms (LV 5/10/15) incl. the model held in hand
