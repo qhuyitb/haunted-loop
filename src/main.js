@@ -108,38 +108,20 @@ const hero = buildHero();
 addShadow(hero.root, 1.6);
 scene.add(hero.root);
 
-// ================= input =================
-const input = { x: 0, y: 0, id: null, bx: 0, by: 0 };
+// ================= input (ONE BUTTON: hold = turn, release = go straight) =================
+const input = { hold: false, id: null };
 const keys = {};
-const joy = $('joy'), knob = $('knob');
-const JR = 55;
+const TURN_R = 2.3; // loop radius while holding
 wrap.addEventListener('pointerdown', (e) => {
-  if (state !== 'play' || e.target.closest('button, .card')) return;
-  const r = wrap.getBoundingClientRect();
-  input.id = e.pointerId; input.bx = e.clientX - r.left; input.by = e.clientY - r.top;
-  input.x = input.y = 0;
-  joy.style.left = input.bx + 'px'; joy.style.top = input.by + 'px'; knob.style.transform = '';
-  joy.classList.remove('hidden');
+  if (e.target.closest('button')) return;
+  if (state === 'levelup') { pickCard(); return; }
+  if (state !== 'play') return;
+  input.id = e.pointerId; input.hold = true;
 });
-wrap.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== input.id) return;
-  const r = wrap.getBoundingClientRect();
-  let dx = e.clientX - r.left - input.bx, dy = e.clientY - r.top - input.by;
-  const len = Math.hypot(dx, dy);
-  if (len > JR) { // drag the base along so the stick never "runs out"
-    input.bx += dx * (1 - JR / len); input.by += dy * (1 - JR / len);
-    dx *= JR / len; dy *= JR / len;
-    joy.style.left = input.bx + 'px'; joy.style.top = input.by + 'px';
-  }
-  const m = Math.min(len, JR) / JR;
-  input.x = len > 4 ? (dx / JR) : 0; input.y = len > 4 ? (dy / JR) : 0;
-  if (m < 0.15) input.x = input.y = 0;
-  knob.style.transform = `translate(${dx}px, ${dy}px)`;
-});
-const endTouch = (e) => { if (e.pointerId === input.id) { input.id = null; input.x = input.y = 0; joy.classList.add('hidden'); } };
+const endTouch = (e) => { if (e.pointerId === input.id) { input.id = null; input.hold = false; } };
 wrap.addEventListener('pointerup', endTouch);
 wrap.addEventListener('pointercancel', endTouch);
-window.addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); });
+window.addEventListener('keydown', (e) => { if (e.repeat) return; keys[e.code] = true; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); if (e.code === 'Space' && state === 'levelup') pickCard(); });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
 wrap.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -514,27 +496,34 @@ function rollChoices() {
   return out;
 }
 let pendingLevels = 0;
+let cardSel = 0, cardTimer = null, cardOpenedAt = 0, cardChoices = [];
+function highlightCard() { [...$('cards').children].forEach((c, i) => c.classList.toggle('sel', i === cardSel)); }
 function openLevelUp() {
   state = 'levelup';
-  input.id = null; input.x = input.y = 0; joy.classList.add('hidden');
+  input.id = null; input.hold = false;
   const cards = $('cards'); cards.innerHTML = '';
-  const openedAt = performance.now(); // ignore the finger that was already on screen
-  for (const u of rollChoices()) {
+  cardOpenedAt = performance.now(); // ignore the finger that was already on screen
+  cardChoices = rollChoices(); cardSel = 0;
+  for (const u of cardChoices) {
     const info = THEME.upgrades[u.id], lv = upLv[u.id] || 0;
     const d = document.createElement('div');
     d.className = 'card' + (lv === 0 && u.id !== 'heal' ? ' new' : '');
     d.innerHTML = `<div class="ic">${info.icon}</div><div><b>${info.name}</b><small>${info.desc}</small></div><div class="lv">${u.id === 'heal' ? '+HP' : lv === 0 ? 'NEW' : 'LV ' + (lv + 1)}</div>`;
-    d.addEventListener('pointerup', (ev) => {
-      ev.stopPropagation();
-      if (performance.now() - openedAt < 350) return;
-      upLv[u.id] = lv + 1; u.apply(); sfx('click');
-      $('levelup').classList.add('hidden');
-      pendingLevels--;
-      if (pendingLevels > 0) openLevelUp(); else state = 'play';
-    });
     cards.appendChild(d);
   }
+  highlightCard();
+  clearInterval(cardTimer);
+  cardTimer = setInterval(() => { cardSel = (cardSel + 1) % cardChoices.length; highlightCard(); sfx('click'); }, 750);
   $('levelup').classList.remove('hidden');
+}
+function pickCard() {
+  if (performance.now() - cardOpenedAt < 450) return;
+  clearInterval(cardTimer);
+  const u = cardChoices[cardSel];
+  upLv[u.id] = (upLv[u.id] || 0) + 1; u.apply(); sfx('click');
+  $('levelup').classList.add('hidden');
+  pendingLevels--;
+  if (pendingLevels > 0) openLevelUp(); else state = 'play';
 }
 function gainXp(v) {
   player.xp += v;
@@ -607,7 +596,7 @@ function startGame() {
 }
 function gameOver(win) {
   state = 'over';
-  input.id = null; joy.classList.add('hidden');
+  input.id = null; input.hold = false;
   const best = Math.max(score, +localStorage.getItem('best') || 0);
   localStorage.setItem('best', best);
   $('overTitle').textContent = win ? THEME.winTitle : THEME.loseTitle;
@@ -616,7 +605,7 @@ function gameOver(win) {
   $('over').classList.remove('hidden');
 }
 function togglePause() {
-  if (state === 'play') { state = 'paused'; $('paused').classList.remove('hidden'); input.id = null; joy.classList.add('hidden'); }
+  if (state === 'play') { state = 'paused'; $('paused').classList.remove('hidden'); input.id = null; input.hold = false; }
   else if (state === 'paused') { state = 'play'; $('paused').classList.add('hidden'); initAudio(); }
 }
 $('startBtn').addEventListener('click', startGame);
@@ -702,22 +691,17 @@ function update(dt) {
   t += dt;
   // ---- player ----
   if (!player.dead) {
-    let mx = input.x, mz = input.y;
-    if (keys.KeyA || keys.ArrowLeft) mx -= 1;
-    if (keys.KeyD || keys.ArrowRight) mx += 1;
-    if (keys.KeyW || keys.ArrowUp) mz -= 1;
-    if (keys.KeyS || keys.ArrowDown) mz += 1;
-    const ml = Math.hypot(mx, mz);
-    if (ml > 1) { mx /= ml; mz /= ml; }
+    const hold = input.hold || keys.Space;
+    if (hold) player.face -= (player.speed / TURN_R) * dt;
+    const mx = Math.sin(player.face), mz = Math.cos(player.face);
     player.x += mx * player.speed * dt; player.z += mz * player.speed * dt;
     const pl = Math.hypot(player.x, player.z);
-    if (pl > R - 0.6) { player.x *= (R - 0.6) / pl; player.z *= (R - 0.6) / pl; }
-    const moving = ml > 0.1;
-    if (moving) {
-      const target = Math.atan2(mx, mz);
-      let d = target - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
-      player.face += d * Math.min(1, dt * 14);
+    if (pl > R - 0.6) { // hit the arena edge: slide along it, nose turned back inward
+      player.x *= (R - 0.6) / pl; player.z *= (R - 0.6) / pl;
+      let d = Math.atan2(-player.x, -player.z) - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
+      player.face += d * Math.min(1, dt * 3);
     }
+    const moving = true;
     hero.root.position.set(player.x, 0, player.z);
     hero.root.rotation.y = player.face;
     if (hero.play) hero.play(moving ? hero.cfg.run : hero.cfg.idle);
@@ -1161,7 +1145,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; },
-  setInput(x, y) { input.x = x; input.y = y; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();

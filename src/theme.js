@@ -6,9 +6,9 @@ import { loadModels, bakeStatic, animated } from './models.js';
 
 export const THEME = {
   title: 'INFINITE<br>LOOP',
-  subtitle: 'Draw circles. Delete bugs.',
-  howto: '👆 Drag anywhere to move. You leave a light trail<br>➰ <b>Cross your own trail</b> to close a loop:<br>every bug inside is deleted!<br>⚡ You also shoot automatically',
-  hint: 'CIRCLE THE BUGS!',
+  subtitle: 'One button. Endless loops.',
+  howto: '🔘 <b>ONE BUTTON.</b> You always run forward<br>👆 <b>Hold</b> anywhere to turn, <b>release</b> to go straight<br>➰ Close a loop around bugs to delete them all!<br>⚡ You shoot automatically. Level up: tap when your pick lights up',
+  hint: 'HOLD TO LOOP!',
   bossName: 'THE KERNEL PANIC',
   bossAt: 180, // seconds until the boss arrives
   winTitle: 'SYSTEM CLEAN!',

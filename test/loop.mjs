@@ -7,7 +7,7 @@ await page.goto('http://localhost:4173/'); await page.waitForTimeout(600);
 await page.tap('#startBtn', { force: true });
 await page.evaluate(() => { const g = window.__game; g.god(); g.player.x = 3.2; g.player.z = 0; for (let i = 0; i < 12; i++) g.spawn(i % 3 ? 'grunt' : 'tank', (i % 4) * 0.6 - 0.9, Math.floor(i / 4) * 0.6 - 0.6); for (const e of g.list) e.speed = 0; });
 // run a circle of radius ~3.2 around origin: input = tangent direction
-await page.evaluate(() => { window.__circ = setInterval(() => { const g = window.__game, p = g.player; const a = Math.atan2(p.z, p.x); const r = Math.hypot(p.x, p.z); g.setInput(-Math.sin(a) + (3.2 - r) * 0.5 * Math.cos(a), Math.cos(a) + (3.2 - r) * 0.5 * Math.sin(a)); }, 30); });
+await page.evaluate(() => { window.__game.setHold(true); });
 let shot = false;
 while (true) { await page.waitForTimeout(150); const st = await page.evaluate(() => ({ t: window.__game.t, l: window.__game.loops, s: window.__game.state }));
   if (st.s === 'levelup') { await page.waitForTimeout(400); await page.locator('.card').first().tap({ force: true }); }

@@ -10,7 +10,7 @@ await page.evaluate(() => {
   for (const id of ['boom', 'boom', 'missile', 'missile', 'fire', 'mine', 'orbit', 'chain']) g.upgrade(id);
   const types = ['grunt', 'runner', 'tank', 'dasher', 'spitter', 'eraser', 'splitter', 'elite'];
   types.forEach((ty, i) => { for (let k = 0; k < 3; k++) { const a = i * 0.8 + k * 0.2; g.spawn(ty, Math.cos(a) * (6 + k), Math.sin(a) * (6 + k)); } });
-  let ang = 0; setInterval(() => { ang += 0.05 * 1.6; g.setInput(Math.cos(ang), Math.sin(ang)); }, 50);
+  g.setHold(true);
 });
 let shots = 0;
 while (true) {
