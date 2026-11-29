@@ -3,7 +3,10 @@
 Deadline: 2026-11-30 22:00 VN (itch.io/jam/slapjam-ai-3). Theme One Button: gameplay = one hold/release only; menus/shop may use normal taps.
 Each slice: build, run tests (loop/onebutton/evolve/bot), screenshot, commit on `dev`.
 
-## Slice 1 — Rotating-arrow controls (user chose this)
+## Direction (user, 2026-11-29)
+- Build the look of the KayKit preview images in assets-src (Halloween Bits sample.png graveyard; Adventurers contents.png heroes + weapons). Borrow genre ideas from popular survivors / one-button mobile games, our own theme and code.
+
+## Slice 1 — DONE (f1faf5c) Rotating-arrow controls (user chose this)
 - Arrow spins around hero when not holding (W.aimSpin rad/s). HOLD = run toward arrow (arrow frozen). RELEASE = stop, arrow spins again.
 - Release after hold >= DASH_MIN = slingshot dash in arrow direction. Remove ghost loop circle; draw arrow + short aim line.
 - 'tight' upgrade -> "Quick Aim" (faster spin). Base trailTime 4.2 -> 6 so loops stay possible.
@@ -14,7 +17,8 @@ Each slice: build, run tests (loop/onebutton/evolve/bot), screenshot, commit on 
 - New: wolf pack (Wolf.glb, fast, packs of 5 from one side), skeleton minion (tier>=1), skeleton warrior (tier>=2 tank). Lazy-load big GLBs after start.
 - Brighten dark baked models (spider) via cfg.bright.
 
-## Slice 3 — Map
+## Slice 3 — DONE Map (graveyard, src/map.js, 1 merged mesh)
+- src/map.js loads public/models/halloween/*.gltf (copied from assets-src Halloween Bits), Lambert materials.
 - Haunted garden arena: grass/dirt noise floor, path ring, KayKit Halloween Bits props (graves, fences, lanterns, pumpkins, crypt) scattered, fence border, lantern glows.
 
 ## Slice 4 — Meta: coins, character select, shop

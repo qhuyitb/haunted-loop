@@ -30,9 +30,9 @@ export const THEME = {
     boss:     { url: 'models/Trex.glb', height: 4.5, anim: true, walk: 'Run' },
   },
   palette: {
-    bg: 0x3f8f86, fog: 0x3f8f86,
-    ground1: '#9ad9b8', ground2: '#8bcfac', line: '#74ba98',
-    sky: 0xffffff, groundLight: 0x5f8a7a, sun: 0xfff4e0,
+    bg: 0x2c2540, fog: 0x2c2540,
+    ground1: '#b9ab9c', ground2: '#c2b5a6', line: '#8f8376',
+    sky: 0xfff0dc, groundLight: 0x5a4a6a, sun: 0xffe2b8,
     accent: '#4ee6ff',
   },
   fx: { fire: 0xff7a2f, missile: 0xffa040, mine: 0xff3355, boom: 0xffd166, bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x1fb6ff, loop: 0x3fd0ff },

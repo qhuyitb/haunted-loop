@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { THEME, buildHero, buildEnemy, buildBoss, buildProp, bake, loadAssets } from './theme.js';
+import { THEME, buildHero, buildEnemy, buildBoss, bake, loadAssets } from './theme.js';
+import { buildMap } from './map.js';
 import { initAudio, sfx, startMusic, toggleMute, isMuted, setIntense } from './audio.js';
 
 // ================= setup =================
@@ -39,35 +40,8 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ---------- arena ----------
+// ---------- arena (graveyard map is built in map.js once assets load) ----------
 const R = 34; // arena radius
-{
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const g = c.getContext('2d');
-  for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
-    g.fillStyle = (x + y) % 2 ? P_.ground1 : P_.ground2; g.fillRect(x * 128, y * 128, 128, 128);
-  }
-  g.strokeStyle = P_.line; g.lineWidth = 3; g.strokeRect(0, 0, 256, 256);
-  g.globalAlpha = 0.25;
-  for (let i = 0; i < 40; i++) { g.fillStyle = P_.line; g.fillRect(Math.random() * 256, Math.random() * 256, 4, 4); }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(40, 40);
-  tex.anisotropy = 4;
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), new THREE.MeshLambertMaterial({ map: tex }));
-  ground.rotation.x = -Math.PI / 2;
-  scene.add(ground);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(R, R + 0.4, 96), new THREE.MeshBasicMaterial({ color: P_.accent }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; scene.add(ring);
-  for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * Math.PI * 2, d = R + 1.5 + (i % 3) * 1.4;
-    const p = buildProp(i); p.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); p.rotation.y = a; scene.add(p);
-  }
-  for (let i = 0; i < 14; i++) { // inner decor
-    const a = i * 2.39, d = 8 + (i * 13) % 22;
-    const p = buildProp(i * 2 + 1); p.scale.setScalar(0.6); p.position.set(Math.cos(a) * d, 0, Math.sin(a) * d); scene.add(p);
-  }
-}
 
 // ---------- shared fx assets ----------
 function radialTex(inner = 'rgba(255,255,255,1)', outer = 'rgba(255,255,255,0)') {
@@ -103,6 +77,7 @@ let boss = null;
 
 $('startBtn').disabled = true; $('startBtn').textContent = 'LOADING…';
 await loadAssets((p) => { $('startBtn').textContent = `LOADING ${Math.round(p * 100)}%`; });
+await buildMap(scene, R, glowSprite);
 $('startBtn').disabled = false; $('startBtn').textContent = 'PLAY';
 const hero = buildHero();
 addShadow(hero.root, 1.6);
