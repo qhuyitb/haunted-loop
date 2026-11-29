@@ -136,3 +136,6 @@ button.small { font: inherit; font-weight: 800; font-size: 15px; margin-top: 16p
 .sc .tag.off { background: #555; color: #bbb; }
 .sc .tag.own { background: #4ee6ff; }
 #shopBack { margin-top: 16px; flex: none; }
+#weapon { font-size: 12px; font-weight: 800; color: #8ff9ff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+#goHint { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); z-index: 6; pointer-events: none; padding: 8px 16px; border-radius: 14px;
+  background: rgba(40,24,0,.7); border: 2px solid #ffd166; color: #ffd166; font-weight: 900; font-size: 16px; white-space: nowrap; animation: pulse .5s infinite alternate; }

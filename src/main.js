@@ -132,7 +132,7 @@ function checkForm() {
   let nf = 0; FORMS.forEach((f, i) => { if (player.level >= f.level) nf = i; });
   if (nf <= heroForm) return;
   for (let f = heroForm + 1; f <= nf; f++) evolveWeapon(f);
-  heroForm = nf; applyForm();
+  heroForm = nf; applyForm(); weaponHud();
   banner(`✨ WEAPON EVOLVED: ${HERO.evo[nf].toUpperCase()}!`, '#' + new THREE.Color(FORMS[nf].color).getHexString());
   sfx('heal'); sfx('level'); shake = Math.max(shake, 0.5);
   addRing(player.x, player.z, FORMS[nf].color, 9, 0.8); burst(player.x, 1.2, player.z, FORMS[nf].color, 40, 8, 0.3, 0.8);
@@ -143,11 +143,12 @@ function evolveWeapon(f) {
   showWeapon(f);
   if (f === 1) W.multishot++;
   else if (f === 2) {
+    W.multishot++;
     if (save.hero === 'mage') W.shotBoom = 1.6;
     else if (save.hero === 'rogue') { W.pierce += 2; W.boltCd *= 0.85; }
     else if (save.hero === 'knight') { W.shotStun = 0.6; W.shotScale *= 1.4; }
     else { W.knock += 6; W.boltDmg *= 1.3; W.shotScale *= 1.3; }
-  } else if (f === 3) { W.boltDmg *= 1.4; W.shotScale *= 1.25; W.shotGold = true; }
+  } else if (f === 3) { W.multishot += 2; W.boltDmg *= 1.4; W.shotScale *= 1.25; W.shotGold = true; }
 }
 // hero skill = what your slingshot dash does (still the one button)
 const shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -169,6 +170,7 @@ function heroSkill(ph) {
     around(r, (e, nx, nz) => { damageEnemy(e, (18 + 20 * p) * (1 + 0.3 * f), nx, nz, 5); e.stun = Math.max(e.stun, 1.6); burst(e.x, 0.8, e.z, 0x8ff9ff, 2, 2, 0.18, 0.4); });
   } else if (id === 'barbarian' && ph === 'end') { player.whirl = 1.2 + 0.5 * p + 0.2 * f; sfx('cut'); }
 }
+function weaponHud() { $('weapon').textContent = `${HERO.icon} ${HERO.evo[heroForm].replace(/ ×\d+/, '')} · ${W.multishot} ray${W.multishot > 1 ? 's' : ''}`; }
 function addRelic(id) {
   if (id === 'heal' || relics.has(id)) { const m = relics.get(id); if (m) m.scale.multiplyScalar(1.18); return; }
   const c = THEME.upgrades[id].color ?? 0xffffff;
@@ -232,7 +234,7 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     tier, emerge: type === 'mini' ? 0 : EMERGE, enraged: false,
     x, z, kx: 0, kz: 0, hp: def.hp * hpMul, maxHp: def.hp * hpMul, flash: 0, flashOn: false, orbitCd: 0,
     phase: Math.random() * 6.28, spawnT: 0, alive: true, speed: def.speed * (0.9 + Math.random() * 0.2),
-    atk: 2.5, charge: 0, warn: 0, stun: 0, skT: undefined, slam: 0, breathing: false, cdx: 0, cdz: 0, yaw: Math.atan2(player.x - x, player.z - z), hop: Math.random(), swoopT: 0,
+    atk: 2.5, charge: 0, warn: 0, stun: 0, skT: undefined, slam: 0, lunge: 0, breathing: false, cdx: 0, cdz: 0, yaw: Math.atan2(player.x - x, player.z - z), hop: Math.random(), swoopT: 0,
   });
   e.speed *= 1 + 0.1 * tier;
   e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01); e.body.position.y = 0;
@@ -663,7 +665,7 @@ function openLevelUp() {
     const info = THEME.upgrades[u.id], lv = upLv[u.id] || 0;
     const d = document.createElement('div');
     d.className = 'card' + (lv === 0 && u.id !== 'heal' ? ' new' : '');
-    d.innerHTML = `<div class="ic">${info.icon}</div><div><b>${info.name}</b><small>${info.desc}</small></div><div class="lv">${u.id === 'heal' ? '+HP' : lv === 0 ? 'NEW' : 'LV ' + (lv + 1)}</div>`;
+    d.innerHTML = `<div class="ic">${info.icon}</div><div><b>${info.name}</b><small>${u.id === 'multi' ? `+1 ray (${W.multishot} → ${W.multishot + 1} rays)` : info.desc}</small></div><div class="lv">${u.id === 'heal' ? '+HP' : lv === 0 ? 'NEW' : 'LV ' + (lv + 1)}</div>`;
     cards.appendChild(d);
   }
   highlightCard();
@@ -675,7 +677,7 @@ function pickCard() {
   if (performance.now() - cardOpenedAt < 450) return;
   clearInterval(cardTimer);
   const u = cardChoices[cardSel];
-  upLv[u.id] = (upLv[u.id] || 0) + 1; u.apply(); sfx('click'); addRelic(u.id);
+  upLv[u.id] = (upLv[u.id] || 0) + 1; u.apply(); sfx('click'); addRelic(u.id); weaponHud();
   $('levelup').classList.add('hidden');
   pendingLevels--;
   if (pendingLevels > 0) openLevelUp(); else state = 'play';
@@ -732,7 +734,7 @@ function resetGame() {
   const SH = HERO.shot;
   W = { shot: SH, shotScale: 1, shotBoom: 0, shotStun: 0, shotGold: false, knock: SH.knock, dmgMul: 1 + 0.08 * U('dmg'), boltDmg: SH.dmg, boltCd: SH.cd, boltT: 0, multishot: 1, pierce: SH.pierce, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 6, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, aimSpin: 2.6, dashLv: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
-  evoTier = 0; heroForm = 0; relics.clear(); applyForm(); showWeapon(0);
+  evoTier = 0; heroForm = 0; relics.clear(); applyForm(); showWeapon(0); weaponHud();
   lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0; aim = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
@@ -757,6 +759,7 @@ function startGame() {
 }
 function gameOver(win) {
   state = 'over';
+  $('goHint').classList.add('hidden');
   input.id = null; input.hold = false;
   bankGold();
   const best = Math.max(score, +localStorage.getItem('best') || 0);
@@ -1006,14 +1009,14 @@ function onAreaBossDead(e) {
   boss = null; $('bossBar').classList.add('hidden'); setIntense(false);
   dropGem(e.x, e.z, 'key', 0);
   score += 1500; shake = 0.9; timeScale = 0.35; setTimeout(() => { timeScale = 1; }, 900);
-  banner('🗝️ KEY DROPPED! GRAB IT!', '#ffd166');
+  banner('🗝️ THE GIANT FELL! GRAB THE KEY!', '#ffd166');
 }
 function openGate() {
   gate.open = true; gate.i = Math.floor(Math.random() * world.gates.length);
   const g = world.gates[gate.i];
   gate.fx.position.set(g.x, 0, g.z); gate.fx.visible = true; gate.guide.visible = true;
   sfx('level'); sfx('heal'); shake = Math.max(shake, 0.4);
-  banner('🚪 THE GATE IS OPEN! FOLLOW THE ARROW', '#ffd166');
+  banner('🚪 KEY GOT! A GATE OPENED — FOLLOW THE ARROW', '#ffd166');
 }
 function setArea(n) {
   area = n; areaStart = t; bossSpawned = false; boss = null; gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
@@ -1061,13 +1064,17 @@ function updateWorld(dt) {
     else { s.position.y += dt * (1 + (p % 1)); s.position.x += Math.sin(p * 3) * dt * 0.5; s.scale.setScalar(0.2 + (p % 0.5)); if (s.position.y > 6) s.position.y = 0; }
     for (const ax of ['x', 'z']) { const d = s.position[ax] - player[ax]; if (Math.abs(d) > 14) s.position[ax] -= Math.sign(d) * 28; }
   }
+  const key = gems.find((g) => g.kind === 'key'), gh = $('goHint');
+  if (key) { gh.classList.remove('hidden'); gh.textContent = `🗝️ GRAB THE KEY! ${Math.round(Math.hypot(key.x - player.x, key.z - player.z))}m`; }
+  else if (gate.open) { const g = world.gates[gate.i]; gh.classList.remove('hidden'); gh.textContent = `🚪 RUN TO THE GOLDEN GATE ➜ ${Math.max(0, Math.round(Math.hypot(g.x - player.x, g.z - player.z) - 3))}m`; }
+  else gh.classList.add('hidden');
   if (gate.open) {
     const g = world.gates[gate.i], dx = g.x - player.x, dz = g.z - player.z, d = Math.hypot(dx, dz);
     gate.fx.children[0].material.opacity = 0.3 + Math.sin(t * 6) * 0.12; gate.fx.children[0].rotation.y += dt;
     if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) addRing(g.x, g.z, 0xffd166, 4, 0.6);
     const a = Math.atan2(dx, dz);
     gate.guide.position.set(player.x + Math.sin(a) * 2.7, 0.15, player.z + Math.cos(a) * 2.7); gate.guide.rotation.y = a;
-    gate.guide.scale.setScalar(1.6 + Math.sin(t * 8) * 0.15);
+    gate.guide.scale.setScalar(2.4 + Math.sin(t * 8) * 0.25);
     if (d < 4 && area < THEME.areas.length - 1) warpNext();
   }
 }
@@ -1324,7 +1331,7 @@ function update(dt) {
     e.root.rotation.y = e.yaw;
     e.body.rotation.z = Math.max(-0.35, Math.min(0.35, -dy * 0.5));
     if (mv === 'fly') hy = e.def.fly + Math.sin(t * 3 + e.phase) * 0.25;
-    e.body.position.y = hy;
+    if (!(e.lunge > 0)) e.body.position.y = hy;
     e.shadow.scale.setScalar(e.def.r * 2.6 * Math.max(0.5, 1 - hy * 0.25));
     const fq = mv === 'crawl' ? 26 : e.type === 'runner' || mv === 'run' ? 22 : 12;
     const sq = Math.sin(t * fq + e.phase), amp = mv === 'crawl' ? 0.6 : mv === 'hop' ? 0 : 1;
@@ -1401,6 +1408,19 @@ function enemySkill(e, dt, d, dx, dz, sp) {
       const a = Math.random() * 6.28; e.x = player.x + Math.cos(a) * 3.2; e.z = player.z + Math.sin(a) * 3.2;
       addRing(e.x, e.z, e.def.glow, 2.5, 0.4); burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4); e.spawnT = 0.3; sfx('zap');
     }
+  } else if (k === 'lunge') { // wolves/snakes/frogs leap at you
+    if (e.lunge > 0) { e.lunge -= dt; e.x += e.cdx * dt * 15; e.z += e.cdz * dt * 15; e.body.position.y = Math.sin((1 - e.lunge / 0.32) * Math.PI) * 0.6; return 0; }
+    if (e.skT <= 0 && d < 4.5 && d > 1.2) { e.skT = 2.5 + Math.random() * 2; e.lunge = 0.32; e.cdx = dx; e.cdz = dz; e.flash = 0.1; burst(e.x, 0.2, e.z, 0xb9ab9c, 5, 3, 0.18, 0.3); }
+  } else if (k === 'bone') {
+    if (e.skT <= 0 && d < 9) { e.skT = 3.5 + Math.random() * 2; fireEnemy(e.x, e.z, dx, dz, 8, e.def.dmg); sfx('throw'); }
+  } else if (k === 'burrow') { // rats dig under and pop up next to you
+    if (e.skT <= 0 && d > 6) {
+      e.skT = 6 + Math.random() * 3; burst(e.x, 0.2, e.z, 0x8a6a4a, 12, 4, 0.22, 0.5);
+      const a = Math.random() * 6.28; e.x = player.x + Math.cos(a) * 2.8; e.z = player.z + Math.sin(a) * 2.8;
+      burst(e.x, 0.2, e.z, 0x8a6a4a, 12, 4, 0.22, 0.5); e.spawnT = 0.2; sfx('cut');
+    }
+  } else if (k === 'spikes') { // stegosaur: ring of spikes
+    if (e.skT <= 0) { e.skT = 3.5; const n = 14, o = Math.random(); for (let i = 0; i < n; i++) { const a = (i + o) / n * 6.28; fireEnemy(e.x, e.z, Math.cos(a), Math.sin(a), 7, 12); } sfx('nova'); addRing(e.x, e.z, 0xffb000, 4, 0.4); }
   } else if (k === 'slam') {
     if (e.slam > 0) {
       e.slam -= dt; e.warn = e.slam;
