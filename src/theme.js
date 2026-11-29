@@ -7,7 +7,7 @@ import { loadModels, bakeStatic, animated } from './models.js';
 export const THEME = {
   title: 'INFINITE<br>LOOP',
   subtitle: 'One button. Endless loops.',
-  howto: '🔘 <b>ONE BUTTON.</b> You always run forward<br>👆 <b>Hold</b> anywhere to turn, <b>release</b> to go straight<br>➰ Close a loop around bugs to delete them all!<br>⚡ You shoot automatically. Level up: tap when your pick lights up',
+  howto: '🔘 <b>ONE BUTTON.</b> You always run forward<br>👆 <b>Hold</b> anywhere to turn, <b>release</b> to go straight<br>➰ Close a loop around bugs to delete them all!<br>🚀 Hold long, then <b>release</b> = slingshot dash (invincible)<br>⚡ You shoot automatically. Level up: tap when your pick lights up',
   hint: 'HOLD TO LOOP!',
   bossName: 'THE KERNEL PANIC',
   bossAt: 180, // seconds until the boss arrives

@@ -95,7 +95,7 @@ function glowSprite(color, size) {
 // ================= game state =================
 let state = 'menu';
 let t = 0, kills = 0, score = 0, timeScale = 1, hitstop = 0, shake = 0, bossSpawned = false, bossDead = false, endless = false;
-const player = { x: 0, z: 0, hp: 100, maxHp: 100, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, face: 0, dead: false };
+const player = { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, face: 0, dead: false };
 let W; // weapon stats
 const upLv = {};
 const enemies = [], bullets = [], ebullets = [], gems = [], rings = [];
@@ -266,6 +266,14 @@ const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexC
 trailMesh.frustumCulled = false;
 scene.add(trailMesh);
 const trailCol = new THREE.Color(THEME.fx.trail);
+// one-button helpers: ghost circle = where a hold will loop; charge ring = slingshot power
+const ghost = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), new THREE.MeshBasicMaterial({ color: THEME.fx.trail, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+ghost.rotation.x = -Math.PI / 2; ghost.position.y = 0.06; scene.add(ghost);
+const charge = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 48, 1, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+charge.rotation.x = -Math.PI / 2; charge.position.y = 0.09; scene.add(charge);
+const dash = { t: 0, hold: 0, was: false };
+const DASH_MIN = 0.55, DASH_FULL = 1.6; // hold seconds for weakest / strongest slingshot
+
 let trailPulse = 0;
 const head = { x: 0, z: 0 };
 function drawTrail() {
@@ -571,10 +579,10 @@ function resetGame() {
   for (const b of ebullets) { b.m.visible = false; ebPool.push(b); } ebullets.length = 0;
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
-  Object.assign(player, { x: 0, z: 0, hp: 100, maxHp: 100, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
+  Object.assign(player, { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
   W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
-  lastLoopT = -9; chain = 0;
+  lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
   trail.length = 0; loops = 0; bestLoop = 0;
@@ -692,9 +700,40 @@ function update(dt) {
   // ---- player ----
   if (!player.dead) {
     const hold = input.hold || keys.Space;
-    if (hold) player.face -= (player.speed / TURN_R) * dt;
+    if (hold) { player.face -= (player.speed / TURN_R) * dt; dash.hold += dt; }
+    else if (dash.was) { // release = slingshot when charged
+      if (dash.hold >= DASH_MIN) {
+        const p = Math.min(1, (dash.hold - DASH_MIN) / (DASH_FULL - DASH_MIN));
+        dash.t = 0.22 + 0.25 * p; dash.pow = p; player.inv = Math.max(player.inv, dash.t + 0.15);
+        shake = Math.max(shake, 0.25 + p * 0.3); sfx('throw'); sfx('cut');
+        addRing(player.x, player.z, 0xffe14d, 4 + p * 4, 0.35);
+        burst(player.x, 0.5, player.z, 0xffe14d, 10 + Math.round(p * 14), 7, 0.25, 0.45);
+      }
+      dash.hold = 0;
+    }
+    dash.was = hold;
+    const dashing = dash.t > 0;
+    if (dashing) {
+      dash.t -= dt;
+      for (const e of enemies) if (e.alive && !e.dashHit && Math.hypot(e.x - player.x, e.z - player.z) < 1.6) {
+        e.dashHit = true; setTimeout(() => (e.dashHit = false), 500);
+        damageEnemy(e, 30 + 50 * dash.pow, Math.sin(player.face), Math.cos(player.face), 8);
+      }
+      if (Math.random() < 0.6) burst(player.x, 0.4, player.z, 0xffe14d, 1, 2, 0.2, 0.3);
+    }
+    const sp = player.speed * (dashing ? 2.6 + dash.pow : 1);
     const mx = Math.sin(player.face), mz = Math.cos(player.face);
-    player.x += mx * player.speed * dt; player.z += mz * player.speed * dt;
+    player.x += mx * sp * dt; player.z += mz * sp * dt;
+    // ghost loop preview (center is to the right of travel) + charge ring
+    const gr = TURN_R;
+    ghost.position.x = player.x - Math.cos(player.face) * gr; ghost.position.z = player.z + Math.sin(player.face) * gr;
+    ghost.scale.setScalar(gr);
+    ghost.material.opacity += ((hold ? 0.55 : 0.16) - ghost.material.opacity) * Math.min(1, dt * 8);
+    const cp = dash.hold < DASH_MIN ? dash.hold / DASH_MIN * 0.4 : 0.4 + 0.6 * Math.min(1, (dash.hold - DASH_MIN) / (DASH_FULL - DASH_MIN));
+    charge.position.x = player.x; charge.position.z = player.z;
+    charge.scale.setScalar(0.6 + cp * 0.9 + (cp >= 1 ? Math.sin(t * 30) * 0.08 : 0));
+    charge.material.opacity = hold ? 0.15 + cp * 0.7 : Math.max(0, charge.material.opacity - dt * 4);
+    charge.material.color.set(dash.hold >= DASH_MIN ? (cp >= 1 ? 0xff7a2f : 0xffe14d) : 0xffffff);
     const pl = Math.hypot(player.x, player.z);
     if (pl > R - 0.6) { // hit the arena edge: slide along it, nose turned back inward
       player.x *= (R - 0.6) / pl; player.z *= (R - 0.6) / pl;
@@ -1066,7 +1105,7 @@ function usePower(kind) {
 
 function hurtPlayer(dmg) {
   if (player.inv > 0 || player.dead) return;
-  player.hp -= dmg; player.inv = 0.7;
+  player.hp -= dmg; player.inv = 1.0;
   shake = Math.max(shake, 0.35); sfx('hurt');
   burst(player.x, 1, player.z, 0xff4060, 10, 5);
   $('vignette').style.opacity = 1; setTimeout(updateHud, 160);
@@ -1137,6 +1176,7 @@ function frame(now) {
     const s = shake * shake * 1.2;
     camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; camera.position.z += (Math.random() - 0.5) * s;
   }
+  const fovT = dash.t > 0 ? 56 : 48; if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * Math.min(1, dt * 10); camera.updateProjectionMatrix(); }
   camera.lookAt(player.x, menu ? 4.2 : 0, player.z - (menu ? 0 : 1.5));
   renderer.render(scene, camera);
 }
