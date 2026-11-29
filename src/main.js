@@ -108,10 +108,54 @@ const hero = buildHero();
 addShadow(hero.root, 1.6);
 scene.add(hero.root);
 
+// ================= hero evolution: forms at levels + one glowing relic per upgrade =================
+const FORMS = THEME.heroForms;
+let heroForm = 0;
+const heroAura = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 48), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+heroAura.rotation.x = -Math.PI / 2; heroAura.position.y = 0.05; scene.add(heroAura);
+const halo = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe14d }));
+halo.rotation.x = Math.PI / 2; halo.add(glowSprite(0xffe14d, 1.6)); scene.add(halo);
+const relicGroup = new THREE.Group(); scene.add(relicGroup);
+const relics = new Map(); // upgrade id -> mesh
+const relicGeo = new THREE.OctahedronGeometry(0.16);
+function applyForm() {
+  const f = FORMS[heroForm];
+  hero.root.scale.setScalar(f.scale);
+  heroAura.material.color.set(f.color); heroAura.visible = heroForm > 0; heroAura.scale.setScalar(1 + heroForm * 0.35);
+  halo.visible = heroForm >= 2;
+  if (!upLv.fire) trailCol.set(f.trail ?? THEME.fx.trail);
+  relicGroup.clear(); for (const m of relics.values()) relicGroup.add(m);
+}
+function checkForm() {
+  let nf = 0; FORMS.forEach((f, i) => { if (player.level >= f.level) nf = i; });
+  if (nf <= heroForm) return;
+  heroForm = nf; applyForm();
+  banner(`✨ EVOLVED: ${FORMS[nf].name.toUpperCase()}!`, '#' + new THREE.Color(FORMS[nf].color).getHexString());
+  sfx('heal'); sfx('level'); shake = Math.max(shake, 0.5);
+  addRing(player.x, player.z, FORMS[nf].color, 9, 0.8); burst(player.x, 1.2, player.z, FORMS[nf].color, 40, 8, 0.3, 0.8);
+  healPlayer(player.maxHp * 0.3);
+}
+function addRelic(id) {
+  if (id === 'heal' || relics.has(id)) { const m = relics.get(id); if (m) m.scale.multiplyScalar(1.18); return; }
+  const c = THEME.upgrades[id].color ?? 0xffffff;
+  const m = new THREE.Mesh(relicGeo, new THREE.MeshBasicMaterial({ color: c })); m.add(glowSprite(c, 0.9));
+  relics.set(id, m); relicGroup.add(m);
+}
+function updateHeroFx(dt) {
+  const n = relicGroup.children.length, s = FORMS[heroForm].scale;
+  relicGroup.children.forEach((m, i) => {
+    const a = t * 1.8 + (i / Math.max(1, n)) * Math.PI * 2;
+    m.position.set(player.x + Math.cos(a) * 0.95 * s, (1.9 + Math.sin(t * 3 + i) * 0.12) * s, player.z + Math.sin(a) * 0.95 * s);
+    m.rotation.y += dt * 3;
+  });
+  heroAura.position.x = player.x; heroAura.position.z = player.z; heroAura.rotation.z += dt;
+  heroAura.material.opacity = 0.35 + Math.sin(t * 4) * 0.15;
+  halo.position.set(player.x, 2.25 * s, player.z); halo.rotation.z += dt * 2;
+}
+
 // ================= input (ONE BUTTON: hold = turn, release = go straight) =================
 const input = { hold: false, id: null };
 const keys = {};
-const TURN_R = 2.3; // loop radius while holding
 wrap.addEventListener('pointerdown', (e) => {
   if (e.target.closest('button')) return;
   if (state === 'levelup') { pickCard(); return; }
@@ -146,16 +190,44 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     e = { type, root: m.root, body: m.body, mats, def, boss: isBoss, mixer: m.mixer };
     scene.add(m.root);
   }
+  const tier = isBoss ? 0 : evoTier;
+  hpMul *= 1 + 0.6 * tier;
   Object.assign(e, {
+    tier, emerge: type === 'mini' ? 0 : EMERGE, enraged: false,
     x, z, kx: 0, kz: 0, hp: def.hp * hpMul, maxHp: def.hp * hpMul, flash: 0, flashOn: false, orbitCd: 0,
     phase: Math.random() * 6.28, spawnT: 0, alive: true, speed: def.speed * (0.9 + Math.random() * 0.2),
     atk: 2.5, charge: 0, warn: 0, stun: 0, cdx: 0, cdz: 0,
   });
+  e.speed *= 1 + 0.1 * tier;
   e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01);
   e.root.rotation.x = 0;
   for (const m of e.mats) m.emissive.setRGB(0, 0, 0);
+  setAura(e);
+  if (e.emerge > 0) { addRing(x, z, TIER_COL[tier], def.r * 3.2, EMERGE, false, 0.8); burst(x, 0.1, z, TIER_COL[tier], isBoss ? 30 : 5, 3, 0.2, 0.6); }
   enemies.push(e);
   return e;
+}
+
+// evolution: tier 0..3 bugs; aura ring under each evolved bug
+const EMERGE = 0.8, TIER_COL = [0x7dff8a, 0x3fb8ff, 0xc65bff, 0xffb000];
+const auraGeo = new THREE.RingGeometry(0.75, 1, 32);
+const auraMats = TIER_COL.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.75, depthWrite: false, side: THREE.DoubleSide }));
+let evoTier = 0;
+function setAura(e) {
+  if (!e.aura) { e.aura = new THREE.Mesh(auraGeo, auraMats[0]); e.aura.rotation.x = -Math.PI / 2; e.aura.position.y = 0.05; e.root.add(e.aura); }
+  e.aura.visible = e.tier > 0; e.aura.material = auraMats[e.tier];
+  e.aura.scale.setScalar(e.def.r * 1.8);
+  e.size = 1 + 0.15 * e.tier;
+}
+function evolveBugs(tier) {
+  evoTier = tier;
+  banner(`🧬 BUGS EVOLVED! TIER ${tier}`, '#' + new THREE.Color(TIER_COL[tier]).getHexString());
+  sfx('boss'); shake = Math.max(shake, 0.5); $('flash').style.opacity = 0.5; setTimeout(() => ($('flash').style.opacity = 0), 90);
+  for (const e of enemies) if (e.alive && !e.boss && e.tier < tier) {
+    const up = (1 + 0.6 * tier) / (1 + 0.6 * e.tier);
+    e.hp *= up; e.maxHp *= up; e.speed *= (1 + 0.1 * tier) / (1 + 0.1 * e.tier); e.tier = tier; setAura(e);
+    e.spawnT = 0.3; e.flash = 0.3; burst(e.x, 0.8, e.z, TIER_COL[tier], 4, 4, 0.22, 0.5);
+  }
 }
 
 const bulletGeo = new THREE.SphereGeometry(0.16, 8, 6);
@@ -442,6 +514,7 @@ function killEnemy(e) {
   kills++; score += e.def.xp * 10;
   burst(e.x, 0.6, e.z, e.def.color, e.boss ? 80 : e.def.heavy ? 22 : 12, e.boss ? 14 : 7, e.boss ? 0.5 : 0.25);
   sfx('die');
+  if (e.tier >= 3 && e.type !== 'mini' && e.type !== 'splitter' && !e.def.elite) for (let k = 0; k < 2; k++) spawnEnemy('mini', e.x + (k - 0.5), e.z, curHpMul).spawnT = 0.6;
   if (e.type === 'splitter') for (let k = 0; k < 3; k++) { const a = k * 2.1; spawnEnemy('mini', e.x + Math.cos(a) * 0.6, e.z + Math.sin(a) * 0.6, curHpMul).spawnT = 0.6; }
   if (e.def.elite) { sfx('bigboom'); shake = 0.7; for (let k = 0; k < 10; k++) dropGem(e.x, e.z, k < 3 ? 'heart' : 'big', 5); banner('ELITE DOWN!', '#ffd166'); }
   else if (e.def.heavy) { shake = Math.max(shake, 0.25); dropGem(e.x, e.z, 'big', 5); }
@@ -492,6 +565,8 @@ const UPG = [
   { id: 'missile', max: 5, apply: () => W.missLv++ },
   { id: 'fire', max: 4, apply: () => { W.fireLv++; trailCol.set(THEME.fx.fire); } },
   { id: 'mine', max: 4, apply: () => W.mineLv++ },
+  { id: 'dashpow', max: 4, apply: () => W.dashLv++ },
+  { id: 'tight', max: 2, apply: () => (W.turnR *= 0.82) },
 ];
 const HEAL = { id: 'heal', max: 999, apply: () => healPlayer(player.maxHp * 0.4) };
 
@@ -528,7 +603,7 @@ function pickCard() {
   if (performance.now() - cardOpenedAt < 450) return;
   clearInterval(cardTimer);
   const u = cardChoices[cardSel];
-  upLv[u.id] = (upLv[u.id] || 0) + 1; u.apply(); sfx('click');
+  upLv[u.id] = (upLv[u.id] || 0) + 1; u.apply(); sfx('click'); addRelic(u.id);
   $('levelup').classList.add('hidden');
   pendingLevels--;
   if (pendingLevels > 0) openLevelUp(); else state = 'play';
@@ -540,6 +615,7 @@ function gainXp(v) {
     player.need = Math.floor(4 + player.level * 2.4 + Math.pow(player.level, 1.4));
     pendingLevels++;
   }
+  checkForm();
   if (pendingLevels > 0 && state === 'play') {
     sfx('level');
     addRing(player.x, player.z, P_.accent, 4, 0.5, true);
@@ -580,8 +656,9 @@ function resetGame() {
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
   Object.assign(player, { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
-  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0 };
+  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, turnR: 2.3, dashLv: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
+  evoTier = 0; heroForm = 0; relics.clear(); applyForm();
   lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
@@ -647,6 +724,7 @@ function director(dt) {
       }
     }
   }
+  for (const [at, tier] of [[60, 1], [120, 2], [240, 3]]) if (t >= at && evoTier < tier) evolveBugs(tier);
   if (t >= THEME.eliteAt && !firedEvents.has('elite')) {
     firedEvents.add('elite');
     const [x, z] = spawnPoint(12, 13);
@@ -700,7 +778,11 @@ function update(dt) {
   // ---- player ----
   if (!player.dead) {
     const hold = input.hold || keys.Space;
-    if (hold) { player.face -= (player.speed / TURN_R) * dt; dash.hold += dt; }
+    const hh = $('holdHint');
+    if (t < 10) { hh.classList.remove('hidden'); hh.textContent = hold ? (dash.hold >= DASH_MIN ? '🚀 RELEASE = DASH!' : '↻ TURNING…') : '👆 HOLD = TURN · RELEASE = STRAIGHT'; }
+    else if (hold && dash.hold >= DASH_MIN && t < 40) { hh.classList.remove('hidden'); hh.textContent = '🚀 RELEASE = DASH!'; }
+    else hh.classList.add('hidden');
+    if (hold) { player.face -= (player.speed / W.turnR) * dt; dash.hold += dt; }
     else if (dash.was) { // release = slingshot when charged
       if (dash.hold >= DASH_MIN) {
         const p = Math.min(1, (dash.hold - DASH_MIN) / (DASH_FULL - DASH_MIN));
@@ -715,9 +797,14 @@ function update(dt) {
     const dashing = dash.t > 0;
     if (dashing) {
       dash.t -= dt;
+      if (dash.t <= 0 && W.dashLv > 0) { // Slingshot+: shockwave where the dash ends
+        const rr = 2.5 + W.dashLv;
+        addRing(player.x, player.z, 0xffe14d, rr, 0.35); sfx('boom'); shake = Math.max(shake, 0.4);
+        for (const e of enemies) if (e.alive) { const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < rr) damageEnemy(e, 25 * W.dashLv, dx / (d || 1), dz / (d || 1), 10); }
+      }
       for (const e of enemies) if (e.alive && !e.dashHit && Math.hypot(e.x - player.x, e.z - player.z) < 1.6) {
         e.dashHit = true; setTimeout(() => (e.dashHit = false), 500);
-        damageEnemy(e, 30 + 50 * dash.pow, Math.sin(player.face), Math.cos(player.face), 8);
+        damageEnemy(e, (30 + 50 * dash.pow) * (1 + 0.6 * W.dashLv), Math.sin(player.face), Math.cos(player.face), 8);
       }
       if (Math.random() < 0.6) burst(player.x, 0.4, player.z, 0xffe14d, 1, 2, 0.2, 0.3);
     }
@@ -725,7 +812,7 @@ function update(dt) {
     const mx = Math.sin(player.face), mz = Math.cos(player.face);
     player.x += mx * sp * dt; player.z += mz * sp * dt;
     // ghost loop preview (center is to the right of travel) + charge ring
-    const gr = TURN_R;
+    const gr = W.turnR;
     ghost.position.x = player.x - Math.cos(player.face) * gr; ghost.position.z = player.z + Math.sin(player.face) * gr;
     ghost.scale.setScalar(gr);
     ghost.material.opacity += ((hold ? 0.55 : 0.16) - ghost.material.opacity) * Math.min(1, dt * 8);
@@ -743,6 +830,7 @@ function update(dt) {
     const moving = true;
     hero.root.position.set(player.x, 0, player.z);
     hero.root.rotation.y = player.face;
+    hero.root.scale.setScalar(FORMS[heroForm].scale);
     if (hero.play) hero.play(moving ? hero.cfg.run : hero.cfg.idle);
     else {
       const bob = moving ? Math.abs(Math.sin(t * 16)) * 0.12 : Math.sin(t * 3) * 0.03;
@@ -752,6 +840,7 @@ function update(dt) {
     player.inv -= dt;
     hero.root.visible = player.inv > 0 ? Math.floor(t * 20) % 2 === 0 : true;
     updateTrail();
+    updateHeroFx(dt);
   }
 
   // ---- weapons ----
@@ -859,7 +948,15 @@ function update(dt) {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.alive) continue;
+    if (e.emerge > 0) { // climbing out of a portal: harmless, can't move
+      e.emerge -= dt; const k = 1 - Math.max(0, e.emerge) / EMERGE;
+      e.root.position.set(e.x, -1.6 * (1 - k) * (1 - k), e.z); e.root.scale.setScalar((0.4 + 0.6 * k) * e.size);
+      e.root.rotation.y += dt * 6;
+      if (e.mixer) e.mixer.update(dt);
+      continue;
+    }
     e.spawnT = Math.min(1, e.spawnT + dt * 4);
+    if (e.tier >= 2 && !e.enraged && !e.boss && e.hp < e.maxHp * 0.5) { e.enraged = true; e.speed *= 1.6; e.flash = 0.4; burst(e.x, 1, e.z, 0xff3355, 6, 4, 0.2, 0.4); }
     let dx = player.x - e.x, dz = player.z - e.z;
     const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
     let sp = e.speed;
@@ -891,14 +988,15 @@ function update(dt) {
     const el = Math.hypot(e.x, e.z);
     if (el > R) { e.x *= R / el; e.z *= R / el; }
     // contact damage
-    if (!player.dead && d < e.def.r + 0.45) hurtPlayer(e.def.dmg);
+    if (!player.dead && d < e.def.r * e.size + 0.45) hurtPlayer(e.def.dmg * (1 + 0.25 * e.tier));
     // visuals
     e.root.position.set(e.x, 0, e.z);
     e.root.rotation.y = e.charge > 0 ? Math.atan2(e.cdx, e.cdz) : Math.atan2(dx, dz);
     const sq = Math.sin(t * (e.type === 'runner' ? 22 : 12) + e.phase);
     e.body.scale.set(1 - sq * 0.06, 1 + sq * 0.1, 1 - sq * 0.06);
     const pop = e.spawnT < 1 ? 1 + Math.sin(e.spawnT * Math.PI) * 0.3 : 1;
-    e.root.scale.setScalar(Math.max(0.01, e.spawnT) * pop);
+    e.root.scale.setScalar(Math.max(0.01, e.spawnT) * pop * e.size);
+    if (e.enraged) e.body.rotation.z = Math.sin(t * 40) * 0.08;
     if (e.mixer) e.mixer.update(dt * (e.stun > 0 ? 0.2 : 1));
     e.flash -= dt;
     const on = e.flash > 0 || (e.warn > 0 && Math.floor(t * 12) % 2 === 0);
@@ -1184,7 +1282,7 @@ function frame(now) {
 // test hooks (used by automated checks only)
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
-  get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; },
+  get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
   setHold(h) { input.hold = h; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 

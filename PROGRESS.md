@@ -12,10 +12,8 @@
 - Pick pack after theme is known. Perf plan: skinned+animated only for hero/boss/elite; swarm = static GLB pose + procedural bob.
 
 ## Last commit
-- (see git log) GLB models commit; before that ccd515c: 4 extra weapons (boomerang, missiles, hot trail, mines) + 6 enemy types; arsenal/loop/bot tests pass, no console errors.
-
-## In progress
-- Fun/visual pass done: death pop anim, power-ups (vacuum/freeze/frenzy) from loops >=8, loop CHAIN bonus, screen flash, longer loop marks. GLB models done (src/models.js): hero KayKit Mage animated; swarm Quaternius critters/dinos baked static (1 draw call each); elite Stegosaurus + boss Trex animated. Bright mint palette; normal-blend glows. Props are still primitive server racks/crystals.
+- Evolution pass (see git log): spawn portals (bugs climb out 0.8s, harmless), bug tiers at 60/120/240s (bigger, tougher, aura ring, living bugs mutate; tier2 enrage <50% HP; tier3 split on death), hero forms at LV 5/10/15 (THEME.heroForms: scale, aura, halo, trail color, heal), one glowing relic orb per upgrade taken, new upgrades Slingshot+ (dashpow) and Tight Turn (tight), on-screen HOLD hint first 10s.
+- Tests pass: loop, onebutton, evolve (`test/evolve.mjs`), bot (~91s survive), no console errors.
 
 ## Next
-- Play on a real phone, tune TURN_R/dash/difficulty (bot survives ~86s, HP 120). Maybe bloom. Build zip, itch page text + AI tools list. Deadline 2026-11-30 22:00 VN: https://itch.io/jam/slapjam-ai-3
+- User plays on phone → tune. Maybe shop/items (user mentioned "mua vật phẩm", not built). Build zip, itch page text + AI tools list. Deadline 2026-11-30 22:00 VN: https://itch.io/jam/slapjam-ai-3

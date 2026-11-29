@@ -90,3 +90,7 @@ button.small { font: inherit; font-weight: 800; font-size: 15px; margin-top: 16p
 #flash { position: absolute; inset: 0; pointer-events: none; z-index: 4; background: #fff; opacity: 0; }
 #flash.go { animation: flash .35s ease-out; }
 @keyframes flash { 0% { opacity: .55; } 100% { opacity: 0; } }
+#holdHint { position: absolute; left: 50%; bottom: calc(9% + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 5; pointer-events: none;
+  padding: 10px 18px; border-radius: 999px; background: #0008; color: #fff; font-weight: 900; font-size: 16px; letter-spacing: .5px; white-space: nowrap;
+  box-shadow: 0 0 0 2px var(--accent, #4ee6ff); animation: hintPulse 1s ease-in-out infinite; }
+@keyframes hintPulse { 50% { transform: translateX(-50%) scale(1.06); } }
