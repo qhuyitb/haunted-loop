@@ -75,7 +75,7 @@ function glowSprite(color, size) {
 // ================= game state =================
 let state = 'menu';
 let t = 0, kills = 0, score = 0, timeScale = 1, hitstop = 0, shake = 0, bossSpawned = false, bossDead = false, endless = false;
-const player = { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, face: 0, dead: false };
+const player = { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 10, face: 0, dead: false };
 let W; // weapon stats
 const upLv = {};
 const enemies = [], bullets = [], ebullets = [], gems = [], rings = [];
@@ -686,7 +686,7 @@ function gainXp(v) {
   player.xp += v;
   while (player.xp >= player.need) {
     player.xp -= player.need; player.level++;
-    player.need = Math.floor(4 + player.level * 2.4 + Math.pow(player.level, 1.4));
+    player.need = Math.floor(8 + player.level * 5 + Math.pow(player.level, 1.7));
     pendingLevels++;
   }
   checkForm();
@@ -730,7 +730,7 @@ function resetGame() {
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
   const U = (k) => save.upg[k] || 0, hp0 = HERO.hp + 15 * U('hp');
-  Object.assign(player, { x: 0, z: 0, hp: hp0, maxHp: hp0, speed: HERO.speed, inv: 0, magnet: 2.4 * (1 + 0.15 * U('magnet')), level: 1, xp: 0, need: 5, dead: false, slow: 0, whirl: 0, shield: 0 });
+  Object.assign(player, { x: 0, z: 0, hp: hp0, maxHp: hp0, speed: HERO.speed, inv: 0, magnet: 2.4 * (1 + 0.15 * U('magnet')), level: 1, xp: 0, need: 10, dead: false, slow: 0, whirl: 0, shield: 0 });
   const SH = HERO.shot;
   W = { shot: SH, shotScale: 1, shotBoom: 0, shotStun: 0, shotGold: false, knock: SH.knock, dmgMul: 1 + 0.08 * U('dmg'), boltDmg: SH.dmg, boltCd: SH.cd, boltT: 0, multishot: 1, pierce: SH.pierce, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 6, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, aimSpin: 2.6, dashLv: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
@@ -742,7 +742,7 @@ function resetGame() {
   for (const k in upLv) delete upLv[k];
   rebuildOrbit();
   setArea(0); gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
-  runGold = 0; banked = false; bounty = 0; bountyGoal = 40; ticketReady = false; $('gold').textContent = 0; $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
+  runGold = 0; banked = false; bounty = 0; bountyGoal = 120; ticketReady = false; $('gold').textContent = 0; $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
   t = 0; areaStart = 0; bossIntro = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
   hero.root.visible = true; hero.root.rotation.set(0, 0, 0); hero.body.position.y = 0;
   if (hero.play) hero.play(hero.cfg.idle, 0);
@@ -906,7 +906,7 @@ function onBossDead(e) {
 }
 
 // ================= gold + bounty meter -> lucky scratch ticket =================
-let runGold = 0, banked = false, bounty = 0, bountyGoal = 40, ticketReady = false;
+let runGold = 0, banked = false, bounty = 0, bountyGoal = 120, ticketReady = false;
 const coinMat = new THREE.MeshToonMaterial({ color: 0xffc83d, emissive: 0xffa000, emissiveIntensity: 0.35 });
 const coinGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14).rotateX(Math.PI / 2);
 function addGold(v) { runGold = Math.round((runGold + v) * 10) / 10; $('gold').textContent = Math.floor(runGold); }
@@ -924,7 +924,7 @@ const PRIZES = [
   { sym: '⚡', w: 20, text: 'POWER UP!', apply: () => { const k = Object.keys(POWER); usePower(k[Math.floor(Math.random() * k.length)]); } },
   { sym: '🪙', w: 24, text: '+25 gold', apply: () => addGold(25) },
 ];
-const NONE = { sym: null, w: 14, text: 'No match… +5 gold', apply: () => addGold(5) };
+const NONE = { sym: null, w: 34, text: 'No match… +5 gold', apply: () => addGold(5) };
 const sc = { prize: null, cells: [], revealed: false, scratched: new Set() };
 const foil = $('foil'), fctx = foil.getContext('2d');
 function drawFoil() {
@@ -936,7 +936,7 @@ function drawFoil() {
   for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) fctx.fillText('?', 50 + x * 100, 58 + y * 100);
 }
 function openScratch() {
-  ticketReady = false; bounty = 0; bountyGoal += 25;
+  ticketReady = false; bounty = 0; bountyGoal += 80;
   $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
   state = 'scratch'; input.id = null; input.hold = false;
   // pick the prize first, then build a grid where only that symbol appears 3 times
