@@ -244,10 +244,11 @@ const gemGeo = new THREE.OctahedronGeometry(0.22);
 const POWER = { vacuum: 0xb36bff, freeze: 0x7fe3ff, frenzy: 0xff7a2f };
 const gemMats = { xp: new THREE.MeshBasicMaterial({ color: THEME.fx.gem }), big: new THREE.MeshBasicMaterial({ color: 0x5fd0ff }), heart: new THREE.MeshBasicMaterial({ color: THEME.fx.heart }) };
 for (const k in POWER) gemMats[k] = new THREE.MeshToonMaterial({ color: POWER[k], emissive: POWER[k], emissiveIntensity: 0.4 });
-const gemPool = { xp: [], big: [], heart: [], vacuum: [], freeze: [], frenzy: [], key: [] };
+const gemPool = { xp: [], big: [], heart: [], vacuum: [], freeze: [], frenzy: [], key: [], coin: [] };
 function dropGem(x, z, kind, value) {
   let g = gemPool[kind].pop();
   if (!g && kind === 'key') { const m = buildKey(); scene.add(m); g = { m, kind }; }
+  if (!g && kind === 'coin') { const m = new THREE.Mesh(coinGeo, coinMat); m.scale.setScalar(1.3); m.add(glowSprite(0xffd166, 0.9)); scene.add(m); g = { m, kind }; }
   if (!g) {
     const m = new THREE.Mesh(gemGeo, gemMats[kind]);
     if (kind !== 'xp') m.scale.setScalar(POWER[kind] ? 2.8 : 1.6);
@@ -510,7 +511,9 @@ function killEnemy(e) {
   e.alive = false;
   if (e.mixer || dying.length > 60) { e.root.visible = false; enemyPool[e.type].push(e); }
   else { e.dieT = 0; e.dvx = (Math.random() - 0.5) * 3 + e.kx * 0.3; e.dvz = (Math.random() - 0.5) * 3 + e.kz * 0.3; e.dvy = 5 + Math.random() * 3; dying.push(e); }
-  kills++; score += e.def.xp * 10;
+  kills++; score += e.def.xp * 10; addBounty();
+  const coins = e.boss ? 30 : e.def.elite ? 15 : e.def.heavy ? 3 : Math.random() < 0.15 ? 1 : 0;
+  for (let k = 0; k < coins; k++) dropGem(e.x, e.z, 'coin', 1);
   burst(e.x, 0.6, e.z, e.def.color, e.boss ? 80 : e.def.heavy ? 22 : 12, e.boss ? 14 : 7, e.boss ? 0.5 : 0.25);
   sfx('die');
   if (e.tier >= 3 && e.type !== 'mini' && e.type !== 'splitter' && !e.def.elite) for (let k = 0; k < 2; k++) spawnEnemy('mini', e.x + (k - 0.5), e.z, curHpMul).spawnT = 0.6;
@@ -666,6 +669,7 @@ function resetGame() {
   for (const k in upLv) delete upLv[k];
   rebuildOrbit();
   setArea(0); gate.open = false; gate.fx.visible = false; gate.guide.visible = false;
+  runGold = 0; banked = false; bounty = 0; bountyGoal = 40; ticketReady = false; $('gold').textContent = 0; $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
   t = 0; areaStart = 0; kills = 0; score = 0; timeScale = 1; bossSpawned = false; bossDead = false; boss = null; endless = false; spawnAcc = 0; firedEvents.clear(); pendingLevels = 0;
   hero.root.visible = true; hero.root.rotation.set(0, 0, 0); hero.body.position.y = 0;
   if (hero.play) hero.play(hero.cfg.idle, 0);
@@ -675,7 +679,7 @@ function resetGame() {
 function startGame() {
   initAudio(); startMusic(); sfx('click');
   resetGame();
-  ['menu', 'over', 'levelup', 'paused'].forEach((id) => $(id).classList.add('hidden'));
+  ['menu', 'over', 'levelup', 'paused', 'scratch'].forEach((id) => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden');
   state = 'play';
   banner(THEME.hint, P_.accent);
@@ -683,10 +687,11 @@ function startGame() {
 function gameOver(win) {
   state = 'over';
   input.id = null; input.hold = false;
+  bankGold();
   const best = Math.max(score, +localStorage.getItem('best') || 0);
   localStorage.setItem('best', best);
   $('overTitle').textContent = win ? THEME.winTitle : THEME.loseTitle;
-  $('stats').innerHTML = `Time <b>${fmt(t)}</b><br>Kills <b>${kills}</b><br>Level <b>${player.level}</b><br>Score <b>${score}</b><br>Best <b>${best}</b>`;
+  $('stats').innerHTML = `Time <b>${fmt(t)}</b><br>Kills <b>${kills}</b><br>Level <b>${player.level}</b><br>Score <b>${score}</b><br>Gold <b>+${runGold}</b> (bank ${localStorage.getItem('gold')})<br>Best <b>${best}</b>`;
   $('endlessBtn').classList.toggle('hidden', !win);
   $('over').classList.remove('hidden');
 }
@@ -778,7 +783,7 @@ function director(dt) {
   if (spawnAcc > 1) spawnAcc = 1;
 }
 function onBossDead(e) {
-  bossDead = true; shake = 1.2; timeScale = 0.25; sfx('bigboom');
+  bossDead = true; ticketReady = false; shake = 1.2; timeScale = 0.25; sfx('bigboom');
   addRing(e.x, e.z, THEME.boss.color, 16, 0.9);
   for (let i = 0; i < 25; i++) dropGem(e.x, e.z, i < 3 ? 'heart' : 'big', 5);
   for (const o of enemies) if (o.alive && o !== e) killEnemy(o);
@@ -787,6 +792,86 @@ function onBossDead(e) {
   banner('BOSS DOWN!', '#ffd166');
   setTimeout(() => { timeScale = 1; if (state === 'play') gameOver(true); }, 2200);
 }
+
+// ================= gold + bounty meter -> lucky scratch ticket =================
+let runGold = 0, banked = false, bounty = 0, bountyGoal = 40, ticketReady = false;
+const coinMat = new THREE.MeshToonMaterial({ color: 0xffc83d, emissive: 0xffa000, emissiveIntensity: 0.35 });
+const coinGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14).rotateX(Math.PI / 2);
+function addGold(v) { runGold += v; $('gold').textContent = runGold; }
+function bankGold() { if (banked) return; banked = true; localStorage.setItem('gold', (+localStorage.getItem('gold') || 0) + runGold); }
+function addBounty() {
+  if (ticketReady || bossDead) return;
+  bounty++;
+  if (bounty >= bountyGoal) { ticketReady = true; $('bountyFill').parentElement.classList.add('full'); banner('🎟️ LUCKY TICKET!', '#ffd166'); sfx('level'); }
+  $('bountyFill').style.transform = `scaleX(${Math.min(1, bounty / bountyGoal)})`;
+}
+const PRIZES = [
+  { sym: '💰', w: 6, text: 'JACKPOT! +100 gold', apply: () => addGold(100) },
+  { sym: '⭐', w: 16, text: 'FREE UPGRADE!', apply: () => { pendingLevels++; } },
+  { sym: '❤️', w: 20, text: 'FULL HEAL!', apply: () => healPlayer(player.maxHp) },
+  { sym: '⚡', w: 20, text: 'POWER UP!', apply: () => { const k = Object.keys(POWER); usePower(k[Math.floor(Math.random() * k.length)]); } },
+  { sym: '🪙', w: 24, text: '+25 gold', apply: () => addGold(25) },
+];
+const NONE = { sym: null, w: 14, text: 'No match… +5 gold', apply: () => addGold(5) };
+const sc = { prize: null, cells: [], revealed: false, scratched: new Set() };
+const foil = $('foil'), fctx = foil.getContext('2d');
+function drawFoil() {
+  fctx.globalCompositeOperation = 'source-over';
+  const g = fctx.createLinearGradient(0, 0, 300, 300);
+  g.addColorStop(0, '#d9dde8'); g.addColorStop(0.5, '#9aa3b8'); g.addColorStop(1, '#e8ecf5');
+  fctx.fillStyle = g; fctx.fillRect(0, 0, 300, 300);
+  fctx.fillStyle = '#ffffff55'; fctx.font = 'bold 22px sans-serif'; fctx.textAlign = 'center';
+  for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) fctx.fillText('?', 50 + x * 100, 58 + y * 100);
+}
+function openScratch() {
+  ticketReady = false; bounty = 0; bountyGoal += 25;
+  $('bountyFill').style.transform = 'scaleX(0)'; $('bountyFill').parentElement.classList.remove('full');
+  state = 'scratch'; input.id = null; input.hold = false;
+  // pick the prize first, then build a grid where only that symbol appears 3 times
+  const all = [...PRIZES, NONE]; let r = Math.random() * all.reduce((s, p) => s + p.w, 0);
+  sc.prize = all.find((p) => (r -= p.w) <= 0) || NONE;
+  const syms = PRIZES.map((p) => p.sym), grid = [];
+  if (sc.prize.sym) grid.push(sc.prize.sym, sc.prize.sym, sc.prize.sym);
+  const count = (s) => grid.filter((x) => x === s).length;
+  while (grid.length < 9) { const s = syms[Math.floor(Math.random() * syms.length)]; if (s !== sc.prize.sym && count(s) < 2) grid.push(s); }
+  for (let i = grid.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [grid[i], grid[j]] = [grid[j], grid[i]]; }
+  $('cells').innerHTML = grid.map((s) => `<div>${s}</div>`).join('');
+  sc.cells = grid; sc.revealed = false; sc.scratched.clear();
+  drawFoil(); foil.style.opacity = 1;
+  $('prize').classList.add('hidden'); $('collectBtn').classList.add('hidden'); $('revealBtn').classList.remove('hidden');
+  $('scratchSub').textContent = 'Scratch it! Match 3 to win';
+  $('scratch').classList.remove('hidden'); sfx('level');
+}
+function scratchAt(e) {
+  if (sc.revealed) return;
+  const b = foil.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 300, y = (e.clientY - b.top) / b.height * 300;
+  fctx.globalCompositeOperation = 'destination-out';
+  fctx.beginPath(); fctx.arc(x, y, 26, 0, Math.PI * 2); fctx.fill();
+  sc.scratched.add(Math.floor(x / 30) + ',' + Math.floor(y / 30));
+  if (Math.random() < 0.3) sfx('click');
+  if (sc.scratched.size >= 55) revealTicket();
+}
+let scratching = false;
+foil.addEventListener('pointerdown', (e) => { scratching = true; foil.setPointerCapture(e.pointerId); scratchAt(e); });
+foil.addEventListener('pointermove', (e) => { if (scratching) scratchAt(e); });
+foil.addEventListener('pointerup', () => (scratching = false));
+function revealTicket() {
+  if (sc.revealed) return;
+  sc.revealed = true; foil.style.opacity = 0;
+  [...$('cells').children].forEach((d, i) => d.classList.toggle('win', sc.cells[i] === sc.prize.sym));
+  $('prize').textContent = sc.prize.text; $('prize').classList.remove('hidden');
+  $('revealBtn').classList.add('hidden'); $('collectBtn').classList.remove('hidden');
+  $('scratchSub').textContent = sc.prize.sym ? 'MATCH 3!' : 'Better luck next ticket';
+  sfx(sc.prize.sym ? 'level' : 'click');
+}
+$('revealBtn').addEventListener('click', revealTicket);
+$('collectBtn').addEventListener('click', () => {
+  $('scratch').classList.add('hidden');
+  state = 'play';
+  sc.prize.apply(); sfx('heal');
+  burst(player.x, 1.2, player.z, 0xffd166, 30, 7, 0.3, 0.7);
+  if (pendingLevels > 0) openLevelUp();
+});
 
 // ================= world: areas, boss key -> gate -> next area, time-of-day drift, ambient motes =================
 let area = 0, areaStart = 0;
@@ -837,7 +922,7 @@ function warpNext() {
     let xp = 0;
     for (const e of enemies) if (e.alive) { e.alive = false; e.root.visible = false; enemyPool[e.type].push(e); } enemies.length = 0;
     for (const b of ebullets) { b.m.visible = false; ebPool.push(b); } ebullets.length = 0;
-    for (const g of gems) { if (g.kind === 'xp' || g.kind === 'big') xp += g.value; g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
+    for (const g of gems) { if (g.kind === 'xp' || g.kind === 'big') xp += g.value; if (g.kind === 'coin') addGold(g.value); g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
     player.x = 0; player.z = 0; trail.length = 0;
     setArea(area + 1);
     $('bossBar').classList.add('hidden');
@@ -884,6 +969,7 @@ setArea(0);
 
 // ================= update =================
 function update(dt) {
+  if (ticketReady && !player.dead) { openScratch(); return; }
   t += dt;
   // ---- player ----
   if (!player.dead) {
@@ -1163,6 +1249,7 @@ function update(dt) {
         g.m.visible = false; gemPool[g.kind].push(g); gems.splice(i, 1);
         if (g.kind === 'heart') { healPlayer(25); sfx('heal'); }
         else if (g.kind === 'key') openGate();
+        else if (g.kind === 'coin') { addGold(g.value); sfx('gem', 8); }
         else if (POWER[g.kind]) usePower(g.kind);
         else { comboT = 0.6; combo++; sfx('gem', combo); gainXp(g.value); }
         continue;
@@ -1470,7 +1557,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
-  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, warp: (n) => setArea(n), get area() { return area; }, get gateOpen() { return gate.open; }, killBoss: () => boss && boss.alive && damageEnemy(boss, 1e7), toGate: () => { const g = world.gates[gate.i]; player.x = g.x * 0.96; player.z = g.z * 0.96; }, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, ticket: () => { bounty = bountyGoal - 1; addBounty(); }, get gold() { return runGold; }, get scratch() { return sc; }, warp: (n) => setArea(n), get area() { return area; }, get gateOpen() { return gate.open; }, killBoss: () => boss && boss.alive && damageEnemy(boss, 1e7), toGate: () => { const g = world.gates[gate.i]; player.x = g.x * 0.96; player.z = g.z * 0.96; }, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();

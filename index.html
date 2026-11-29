@@ -15,7 +15,7 @@
       <button id="muteBtn" aria-label="mute">🔊</button>
     </div>
     <div class="bar xp"><div id="xpFill"></div><span id="lvText">LV 1</span></div>
-    <div id="kills">0</div>
+    <div class="row2"><div id="kills">0</div><div id="gold">0</div><div class="bar bounty"><div id="bountyFill"></div><span>🎟️ LUCKY TICKET</span></div></div>
     <div id="bossBar" class="hidden"><span id="bossName"></span><div class="bar boss"><div id="bossFill"></div></div></div>
   </div>
   <div id="vignette"></div>
@@ -44,6 +44,15 @@
     <div id="stats"></div>
     <button class="big" id="retryBtn">RETRY</button>
     <button class="small hidden" id="endlessBtn">KEEP GOING (ENDLESS)</button>
+  </div>
+
+  <div id="scratch" class="screen hidden">
+    <h2>🎟️ LUCKY TICKET!</h2>
+    <p class="sub" id="scratchSub">Scratch it! Match 3 to win</p>
+    <div id="ticket"><div id="cells"></div><canvas id="foil" width="300" height="300"></canvas></div>
+    <div id="prize" class="hidden"></div>
+    <button class="small" id="revealBtn">REVEAL ALL</button>
+    <button class="big hidden" id="collectBtn">COLLECT</button>
   </div>
 
   <div id="paused" class="screen hidden">
