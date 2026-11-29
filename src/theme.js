@@ -17,14 +17,20 @@ export const THEME = {
   waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
   // 3D models (CC0: KayKit by Kay Lousberg, Quaternius). anim = full skinned animation, else baked static pose.
   models: {
-    hero:     { url: 'models/Mage.glb', height: 1.9, anim: true, idle: 'Idle', run: 'Running_A', death: 'Death_A' },
-    grunt:    { url: 'models/Spider.glb', height: 0.95 },
+    hero:     { url: 'models/hero_Mage.glb', height: 1.9, anim: true, idle: 'Idle', run: 'Running_A', death: 'Death_A', show: ['Mage_', '2H_Staff'] },
+    grunt:    { url: 'models/Spider.glb', height: 0.95, bright: 0.3 },
     runner:   { url: 'models/Rat.glb', height: 0.85, pose: 'run' },
     tank:     { url: 'models/Triceratops.glb', height: 1.6 },
     dasher:   { url: 'models/Velociraptor.glb', height: 1.4, pose: 'run' },
     spitter:  { url: 'models/Snake_angry.glb', height: 0.8, pose: 'attack' },
     eraser:   { url: 'models/Wasp.glb', height: 0.9, y: 0.5, pose: 'flying' },
     splitter: { url: 'models/Frog.glb', height: 1.0, pose: 'idle' },
+    snake:    { url: 'models/Snake.glb', height: 0.7, pose: 'walk' },
+    wolf:     { url: 'models/Wolf.glb', height: 1.1, pose: 'gallop' },
+    bull:     { url: 'models/Bull.glb', height: 1.7, pose: 'gallop', bright: 0.3 },
+    skeleton: { url: 'models/Skeleton_Minion.glb', height: 1.5, pose: 'walking_a', hide: ['Eyes'] },
+    knight:   { url: 'models/Skeleton_Warrior.glb', height: 1.9, pose: 'walking_a', hide: ['Eyes'] },
+    shaman:   { url: 'models/Skeleton_Mage.glb', height: 1.6, pose: 'walking_a', hide: ['Eyes'] },
     mini:     { url: 'models/Frog.glb', height: 0.5, pose: 'idle' },
     elite:    { url: 'models/Stegosaurus.glb', height: 2.6, anim: true, walk: 'Walk' },
     boss:     { url: 'models/Trex.glb', height: 4.5, anim: true, walk: 'Run' },
@@ -37,14 +43,22 @@ export const THEME = {
   },
   fx: { fire: 0xff7a2f, missile: 0xffa040, mine: 0xff3355, boom: 0xffd166, bullet: 0x8ff9ff, gem: 0x7dff8a, heart: 0xff5f7e, orbit: 0xffd166, nova: 0xff5fd2, chain: 0xbfe9ff, enemyBullet: 0xff4060, trail: 0x1fb6ff, loop: 0x3fd0ff },
   enemies: {
-    grunt:  { hp: 20, speed: 2.7, r: 0.55, dmg: 6, xp: 1, color: 0x9dff5a },
-    runner: { hp: 14, speed: 4.8, r: 0.42, dmg: 5,  xp: 1, color: 0xff9a3c },
+    grunt:  { hp: 20, speed: 2.7, r: 0.55, dmg: 6, xp: 1, color: 0x9dff5a, move: 'crawl', skill: 'web' },
+    runner: { hp: 14, speed: 4.8, r: 0.42, dmg: 5,  xp: 1, color: 0xff9a3c, move: 'crawl' },
     tank:   { hp: 60, speed: 1.7, r: 0.95, dmg: 14, xp: 5, color: 0xc65bff, heavy: true, intro: 'HEAVY BUGS! Upgrade Infinite Loop' },
     dasher: { hp: 30, speed: 1.7, r: 0.6, dmg: 9, xp: 2, color: 0xff4f9a, intro: 'DASHERS! Watch them flash' },
-    spitter:{ hp: 24, speed: 2.1, r: 0.55, dmg: 6, xp: 2, color: 0x5fd0ff, intro: 'SPITTERS shoot from afar!' },
-    eraser: { hp: 18, speed: 3.5, r: 0.5, dmg: 5, xp: 2, color: 0xf4f7ff, intro: 'ERASERS cut your trail!' },
-    splitter:{ hp: 45, speed: 2.0, r: 0.75, dmg: 8, xp: 2, color: 0xffe14d, intro: 'SPLITTERS multiply!' },
-    mini:   { hp: 6, speed: 3.9, r: 0.33, dmg: 4, xp: 1, color: 0xffd23f, shape: 'grunt', scale: 0.55 },
+    spitter:{ hp: 24, speed: 2.1, r: 0.55, dmg: 6, xp: 2, color: 0x5fd0ff, move: 'slither', shooter: true, intro: 'SPITTERS shoot from afar!' },
+    eraser: { hp: 18, speed: 3.5, r: 0.5, dmg: 5, xp: 2, color: 0xf4f7ff, move: 'fly', fly: 0.6, intro: 'ERASERS cut your trail!' },
+    splitter:{ hp: 45, speed: 2.0, r: 0.75, dmg: 8, xp: 2, color: 0xffe14d, move: 'hop', intro: 'SPLITTERS multiply!' },
+    snake:  { hp: 22, speed: 3.0, r: 0.5, dmg: 6, xp: 1, color: 0x6fdc5a, move: 'slither', intro: 'SNAKES slither in!' },
+    bat:    { hp: 10, speed: 5.2, r: 0.45, dmg: 5, xp: 1, color: 0x8a5cff, move: 'fly', fly: 1.5, swoop: true, intro: 'BATS swoop from the sky!' },
+    ghost:  { hp: 26, speed: 2.2, r: 0.6, dmg: 7, xp: 2, color: 0xbfe9ff, move: 'fly', fly: 1.1, glow: 0x9fe8ff, skill: 'blink', intro: 'GHOSTS float through everything!' },
+    wolf:   { hp: 26, speed: 5.4, r: 0.55, dmg: 7, xp: 1, color: 0xb9b9c9, move: 'run', intro: 'WOLF PACK!' },
+    bull:   { hp: 90, speed: 1.8, r: 0.9, dmg: 14, xp: 4, color: 0x9a6a4a, charger: true, intro: 'BULLS charge in a straight line!' },
+    skeleton:{ hp: 34, speed: 2.4, r: 0.5, dmg: 8, xp: 2, color: 0xf0ead8, intro: 'SKELETONS rise from the graves!' },
+    knight: { hp: 120, speed: 1.6, r: 0.75, dmg: 15, xp: 6, color: 0xd8d2c0, heavy: true, skill: 'slam', intro: 'SKELETON KNIGHTS smash the ground!' },
+    shaman: { hp: 40, speed: 2.0, r: 0.5, dmg: 7, xp: 3, color: 0xc65bff, shooter: true, spread: 3, intro: 'SKELETON MAGES cast bolts!' },
+    mini:   { hp: 6, speed: 3.9, r: 0.33, dmg: 4, xp: 1, color: 0xffd23f, move: 'hop', shape: 'grunt', scale: 0.55 },
     elite:  { hp: 520, speed: 1.9, r: 1.5, dmg: 18, xp: 30, color: 0xffb000, shape: 'tank', scale: 1.6, heavy: true, elite: true },
   },
   boss: { hp: 3200, speed: 2.3, r: 2.0, dmg: 25, xp: 60, color: 0xff3d6e },
@@ -126,7 +140,7 @@ function fromModel(key) {
     a.play(cfg.walk || cfg.idle);
     return { root, body, mixer: a.mixer, play: a.play, cfg };
   }
-  body.add(new THREE.Mesh(staticGeo[key], toon(0xffffff, { vertexColors: true })));
+  body.add(new THREE.Mesh(staticGeo[key], toon(0xffffff, { vertexColors: true, map: staticGeo[key].userData.map || null })));
   return { root, body, cfg };
 }
 
@@ -188,6 +202,19 @@ export function buildEnemy(type) {
     for (const [x, z, s] of [[-0.3, 0, 0.42], [0.3, 0, 0.42], [0, 0.3, 0.38], [0, -0.25, 0.4]]) body.add(mesh(G.lowSphere, c, [s, s, s], [x, 0.55, z]));
     body.add(mesh(G.lowSphere, dark, [0.3, 0.25, 0.25], [0, 0.5, 0.6]));
     addEyes(body, 0.8, 0.55, 0.14, 0.18);
+  } else if (shape === 'bat') {
+    body.add(mesh(G.lowSphere, c, [0.32, 0.3, 0.36], [0, 0, 0]));
+    for (const sx of [-1, 1]) {
+      body.add(mesh(G.cone, dark, [0.32, 0.75, 0.1], [sx * 0.55, 0.05, -0.05], [0, 0, sx * 1.75]));
+      body.add(mesh(G.cone, dark, [0.08, 0.2, 0.08], [sx * 0.15, 0.32, 0], [0, 0, -sx * 0.3])); // ears
+    }
+    addEyes(body, 0.08, 0.28, 0.08, 0.11);
+  } else if (shape === 'ghost') {
+    body.add(mesh(G.sphere, toon(0xeaf6ff), [0.5, 0.5, 0.5], [0, 0.35, 0]));
+    body.add(mesh(G.cone, toon(0xeaf6ff), [0.5, 0.9, 0.5], [0, -0.2, 0], [Math.PI, 0, 0]));
+    for (const sx of [-1, 1]) body.add(mesh(G.lowSphere, toon(0xeaf6ff), [0.12, 0.1, 0.25], [sx * 0.48, 0.15, 0.05], [0, 0, sx * 0.6]));
+    for (const sx of [-1, 1]) { const e = mesh(G.sphere, black, [0.09, 0.13, 0.05], [sx * 0.17, 0.45, 0.45]); e.userData.noFlash = true; body.add(e); }
+    body.add(mesh(G.sphere, black, [0.1, 0.07, 0.05], [0, 0.25, 0.47]));
   } else {
     body.add(mesh(G.lowSphere, c, [0.95, 0.7, 1.05], [0, 0.75, 0]));
     body.add(mesh(G.box, dark, [0.05, 0.5, 1.6], [0, 1.25, 0]));

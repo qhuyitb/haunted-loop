@@ -55,12 +55,13 @@ Order = value per hour before the deadline. Each slice: build, tests (smoke/oneb
 - bakeStatic keeps uv + texture map for KayKit textured models. Copy only needed GLBs to public/models.
 - Test: `test/zoo.mjs` spawns every type, screenshots, no console errors.
 
-### Slice B — 3 maps that change over time + prettier 3D
-- Run = 3 stages on the clock: Stage 1 Haunted Graveyard (0-60s, dusk), Stage 2 Pumpkin Woods (60-120s, sunset orange), Stage 3 Blood Moon Crypt (120s-boss, night red). Switch coincides with bug evolution: white flash + banner "STAGE 2: PUMPKIN WOODS", map group swap, palette/fog/light lerp over 2s. HUD shows stage.
-- Within a stage lighting drifts (sun angle/colour, fog) so the map visibly changes with time.
-- map.js builds one Group per map from Halloween Bits (shared gltf load), each merged into one mesh.
-- 3D look: ACES tone mapping, real directional shadow (1024, small frustum following the hero; casters = hero, boss, elites, map props; swarm keeps blob shadows), gradient sky dome, ambient particles per map (fireflies / falling leaves / embers), emissive accents.
-- Test: skipTo(65)/skipTo(125) screenshots of each map.
+### Slice B — 3 areas linked by boss -> key -> gate, maps that change over time, prettier 3D
+- Run = 3 areas: 1 Haunted Graveyard (dusk), 2 Pumpkin Woods (sunset orange), 3 Blood Moon Crypt (night red). User idea 2026-11-29: beat the area boss -> it drops a KEY -> pick it up -> one arch gate in the fence glows + arrow on HUD -> run into the gate -> fade, next area (new map, palette, harder enemy table, hero keeps level/upgrades). Area boss after ~70s in area: 1 Stegosaurus (current elite), 2 Bull King (big charging bull), 3 T-Rex final boss -> win.
+- Bug evolution tier = area index (+1 mid-area at 40s) instead of fixed 60/120/240.
+- Inside an area the map changes with time: sun angle/colour and fog drift dusk -> night, lanterns brighten, ambient particles thicken.
+- map.js builds one Group per area from Halloween Bits (shared gltf load), each merged into one mesh; gates at the 4 arch positions.
+- 3D look: ACES tone mapping, directional shadow (1024, frustum follows hero; casters hero/bosses/props), gradient sky dome, ambient particles per area (fireflies / leaves / embers).
+- Test: hook kills boss -> key -> walk to gate -> area 2; screenshots of each area.
 
 ### Slice C — Gold + bounty scratch card
 - Enemies drop gold coins (heavy/elite/boss more). Run gold shown in HUD; banked to localStorage at game over.
@@ -71,5 +72,10 @@ Order = value per hour before the deadline. Each slice: build, tests (smoke/oneb
 - Menu SHOP button -> screen with gold total and buys: Hero Rank 1-5 (model + weapon + colour per rank: Rogue_Hooded -> Rogue -> Knight -> Barbarian -> Mage, each with stat bonus), Max HP, Damage, Magnet, Gold gain. Prices rise per level. Only the current rank's model is loaded (lazy load on buy/preview).
 - Menu preview shows current rank model turning.
 - Test: give gold via localStorage, buy, rank model changes, stats applied at start.
+
+- User 2026-11-29: each playable hero has its OWN skill (Rogue: shadow-step dash + daggers; Knight: shield bash, block; Barbarian: whirlwind spin; Mage: meteor/frost nova) and its own weapon that EVOLVES through tiers (dagger -> twin daggers -> ..., sword -> 2H sword, axe -> 2H axe, wand -> staff), each with one trait (pierce, knockback, cleave, burn). Ranks bought in the shop unlock heroes/weapon tiers. Look = KayKit preview images (bright toon 3D).
+- Goldfish notes to handle: `hero` const must become rebuildable; only load the chosen hero GLB; gold banked once per run.
+
+### Slice A extra (user): monster skills — spider web shot (slows), ghost blink, skeleton knight ground slam, shaman 3-bolt spread, bull charge, bat swoop, boss T-Rex fire breath cone.
 
 ### Slice E — if time: weapon VFX (old slice 5), then zip + itch page.

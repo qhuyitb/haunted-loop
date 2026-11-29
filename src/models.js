@@ -26,29 +26,37 @@ export function bakeStatic(cfg) {
   const clip = findClip(g.animations, cfg.pose || 'walk');
   if (clip) { const mx = new THREE.AnimationMixer(root); mx.clipAction(clip).play(); mx.update(clip.duration * 0.3); }
   root.updateMatrixWorld(true);
-  const geos = [], v = new THREE.Vector3();
+  const geos = [], v = new THREE.Vector3(), k = cfg.bright || 0; // bright = lift toward white (0..1)
+  let map = null;
   root.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || (cfg.hide && cfg.hide.some((h) => o.name.includes(h)))) return;
     if (o.isSkinnedMesh) o.skeleton.update();
     const src = o.geometry, n = src.attributes.position.count;
-    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    const c = (Array.isArray(o.material) ? o.material[0] : o.material).color;
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+    const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const c = mat.color, tex = mat.map;
+    if (tex) map = tex;
     for (let i = 0; i < n; i++) {
       o.getVertexPosition(i, v);
       if (!Number.isFinite(v.x + v.y + v.z)) v.fromBufferAttribute(src.attributes.position, i); // unweighted vertex
       v.applyMatrix4(o.matrixWorld);
       pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
-      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      col[i * 3] = c.r + (1 - c.r) * k; col[i * 3 + 1] = c.g + (1 - c.g) * k; col[i * 3 + 2] = c.b + (1 - c.b) * k;
+      if (tex && src.attributes.uv) { uv[i * 2] = src.attributes.uv.getX(i); uv[i * 2 + 1] = src.attributes.uv.getY(i); }
+      else { uv[i * 2] = 0; uv[i * 2 + 1] = 0; }
     }
     let geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     if (src.index) geo.setIndex(src.index.clone());
     geos.push(geo.toNonIndexed());
   });
   const geo = mergeGeometries(geos);
+  if (!map) geo.deleteAttribute('uv');
   normalize(geo, cfg);
   geo.computeVertexNormals();
+  geo.userData.map = map;
   return geo;
 }
 function normalize(geo, cfg) {
@@ -65,6 +73,7 @@ export function animated(cfg, toon) {
   const model = SkeletonUtils.clone(g.scene);
   model.traverse((o) => {
     if (!o.isMesh) return;
+    if (cfg.show && !cfg.show.some((h) => o.name.includes(h))) { o.visible = false; return; }
     const m = o.material;
     o.material = toon(m.color.getHex(), m.map ? { map: m.map } : {});
     o.frustumCulled = false;

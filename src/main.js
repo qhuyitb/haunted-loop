@@ -153,7 +153,7 @@ function spawnEnemy(type, x, z, hpMul = 1) {
   let e = (enemyPool[type] ||= []).pop();
   if (!e) {
     const m = isBoss ? buildBoss() : buildEnemy(type);
-    if (!m.mixer) {
+    if (!m.mixer && m.body.children.length > 1) { // procedural: merge parts (GLB models are already one baked mesh)
       const baked = (bakedCache[type] ||= bake(m.body));
       m.body.clear(); m.body.add(new THREE.Mesh(baked.geometry, baked.material));
     }
@@ -161,8 +161,9 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     m.root.traverse((o) => {
       if (o.isMesh && o.material.emissive && !o.userData.noFlash) { o.material = o.material.clone(); mats.push(o.material); }
     });
-    addShadow(m.root, def.r * 2.6);
-    e = { type, root: m.root, body: m.body, mats, def, boss: isBoss, mixer: m.mixer };
+    const shadow = addShadow(m.root, def.r * 2.6);
+    if (def.glow) { const g = glowSprite(def.glow, def.r * 3.5); g.position.y = 0.4; m.body.add(g); }
+    e = { type, root: m.root, body: m.body, mats, def, boss: isBoss, mixer: m.mixer, shadow };
     scene.add(m.root);
   }
   const tier = isBoss ? 0 : evoTier;
@@ -171,10 +172,10 @@ function spawnEnemy(type, x, z, hpMul = 1) {
     tier, emerge: type === 'mini' ? 0 : EMERGE, enraged: false,
     x, z, kx: 0, kz: 0, hp: def.hp * hpMul, maxHp: def.hp * hpMul, flash: 0, flashOn: false, orbitCd: 0,
     phase: Math.random() * 6.28, spawnT: 0, alive: true, speed: def.speed * (0.9 + Math.random() * 0.2),
-    atk: 2.5, charge: 0, warn: 0, stun: 0, cdx: 0, cdz: 0,
+    atk: 2.5, charge: 0, warn: 0, stun: 0, skT: undefined, slam: 0, breathing: false, cdx: 0, cdz: 0, yaw: Math.atan2(player.x - x, player.z - z), hop: Math.random(), swoopT: 0,
   });
   e.speed *= 1 + 0.1 * tier;
-  e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01);
+  e.root.visible = true; e.root.position.set(x, 0, z); e.root.scale.setScalar(0.01); e.body.position.y = 0;
   e.root.rotation.x = 0;
   for (const m of e.mats) m.emissive.setRGB(0, 0, 0);
   setAura(e);
@@ -222,11 +223,14 @@ function fire(x, z, dx, dz, speed, dmg, pierce) {
   b.m.visible = true; b.m.position.set(x, 0.8, z); b.m.rotation.y = Math.atan2(dx, dz);
   bullets.push(b);
 }
+const webMat = new THREE.MeshBasicMaterial({ color: 0xf4f7ff });
 function fireEnemy(x, z, dx, dz, speed, dmg = 12) {
   const b = ebPool.pop() || makeBullet(true);
-  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, life: 4, dmg });
+  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, life: 4, dmg, web: false });
+  b.m.material = ebulletMat;
   b.m.visible = true; b.m.position.set(x, 1, z); b.m.rotation.y = Math.atan2(dx, dz);
   ebullets.push(b);
+  return b;
 }
 
 const gemGeo = new THREE.OctahedronGeometry(0.22);
@@ -729,7 +733,16 @@ function director(dt) {
   if (boss && boss.alive) rate *= 0.35;
   if (endless) rate = Math.min(6 + (t - THEME.bossAt) * 0.06, 14);
   spawnAcc += rate * dt;
-  while (spawnAcc >= 1 && enemies.length < 200) {
+  for (const at of [50, 95, 140, 200]) if (t >= at && !firedEvents.has('pack' + at)) { // wolf pack from one side
+    firedEvents.add('pack' + at); banner(THEME.enemies.wolf.intro, '#cfd3e0'); sfx('warn');
+    const a = Math.random() * 6.28;
+    for (let k = 0; k < 5 + Math.floor(at / 60); k++) {
+      let x = player.x + Math.cos(a) * 16 + (Math.random() - 0.5) * 4, z = player.z + Math.sin(a) * 16 + (Math.random() - 0.5) * 4;
+      const l = Math.hypot(x, z); if (l > R - 1) { x *= (R - 1) / l; z *= (R - 1) / l; }
+      spawnEnemy('wolf', x, z, hpMul);
+    }
+  }
+  while (spawnAcc >= 1 && enemies.length < 220) {
     spawnAcc -= 1;
     const r = Math.random();
     const table = [['grunt', 10]];
@@ -739,6 +752,13 @@ function director(dt) {
     if (t > 60) table.push(['tank', 1 + t / 120]);
     if (t > 75) table.push(['eraser', 1.3]);
     if (t > 90) table.push(['splitter', 1.6]);
+    if (t > 15) table.push(['bat', 2.5]);
+    if (t > 30) table.push(['snake', 2]);
+    if (t > 45) table.push(['ghost', 1.5]);
+    if (t > 60) table.push(['skeleton', 3]);
+    if (t > 80) table.push(['shaman', 1.2]);
+    if (t > 100) table.push(['bull', 1]);
+    if (t > 120) table.push(['knight', 1]);
     let pick = r * table.reduce((s, x) => s + x[1], 0), type = 'grunt';
     for (const [k, w] of table) { pick -= w; if (pick <= 0) { type = k; break; } }
     const intro = THEME.enemies[type].intro;
@@ -799,7 +819,8 @@ function update(dt) {
       if (Math.random() < 0.6) burst(player.x, 0.4, player.z, 0xffe14d, 1, 2, 0.2, 0.3);
     }
     const moving = hold || dashing;
-    const sp = moving ? player.speed * (dashing ? 2.6 + dash.pow : 1) : 0;
+    player.slow = Math.max(0, (player.slow || 0) - dt);
+    const sp = moving ? player.speed * (dashing ? 2.6 + dash.pow : player.slow > 0 ? 0.5 : 1) : 0;
     const mx = Math.sin(aim), mz = Math.cos(aim);
     player.x += mx * sp * dt; player.z += mz * sp * dt;
     // aim arrow
@@ -927,7 +948,7 @@ function update(dt) {
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     b.m.position.set(b.x, 1, b.z);
     let dead = b.life <= 0 || Math.hypot(b.x, b.z) > R + 2;
-    if (!dead && !player.dead && (b.x - player.x) ** 2 + (b.z - player.z) ** 2 < 0.6) { hurtPlayer(b.dmg); dead = true; }
+    if (!dead && !player.dead && (b.x - player.x) ** 2 + (b.z - player.z) ** 2 < 0.6) { if (b.web) { player.slow = 1.8; popNum(player.x, player.z, 'SLOWED', 'crit'); sfx('cut'); } else hurtPlayer(b.dmg); dead = true; }
     if (dead) { b.m.visible = false; ebPool.push(b); ebullets.splice(i, 1); }
   }
 
@@ -949,21 +970,30 @@ function update(dt) {
     let sp = e.speed;
     if (e.boss) sp = bossAI(e, dt, dx, dz, d);
     else if (e.stun > 0) { e.stun -= dt; sp = 0; }
-    else if (e.type === 'dasher') sp = dasherAI(e, dt, d);
-    else if (e.type === 'spitter') {
+    else if (e.type === 'dasher' || e.def.charger) sp = dasherAI(e, dt, d);
+    else if (e.def.shooter) {
       sp = d < 5 ? -sp * 0.7 : d < 7.5 ? 0 : sp;
       e.atk -= dt;
-      if (e.atk <= 0 && d < 11) { e.atk = 2.8; fireEnemy(e.x, e.z, dx, dz, 6.5, e.def.dmg); sfx('spit'); }
+      if (e.atk <= 0 && d < 11) { e.atk = 2.8; const n = e.def.spread || 1; for (let k = 0; k < n; k++) { const a = Math.atan2(dx, dz) + (k - (n - 1) / 2) * 0.25; fireEnemy(e.x, e.z, Math.sin(a), Math.cos(a), 6.5, e.def.dmg); } sfx('spit'); }
     } else if (e.type === 'eraser') eraseTrail(e);
-    if (e.charge > 0 && e.type === 'dasher' && e.cdx === 0 && e.cdz === 0) { e.cdx = dx; e.cdz = dz; }
+    if (e.def.skill && e.stun <= 0) sp = enemySkill(e, dt, d, dx, dz, sp);
+    // movement styles: slither = S-curve, fly = weave (+ bats swoop in and back off), hop = jump, rest
+    const mv = e.def.move;
+    let mx = dx, mz = dz, wob = 0, hy = 0;
+    if (mv === 'slither') wob = Math.sin(t * 5 + e.phase) * 0.75;
+    else if (mv === 'fly') wob = Math.sin(t * 2.2 + e.phase) * 0.5;
+    else if (mv === 'hop' && e.stun <= 0) { e.hop = (e.hop + dt * 1.4) % 1; if (e.hop < 0.6) { sp *= 1.8; hy = Math.sin(e.hop / 0.6 * Math.PI) * 0.8; } else sp = 0; }
+    if (e.def.swoop) { e.swoopT -= dt; if (d < 1.4 && e.swoopT <= 0) e.swoopT = 0.9; if (e.swoopT > 0) { sp = -sp * 0.7; wob = 0.9; } }
+    if (wob) { const c = Math.cos(wob), sn = Math.sin(wob); mx = dx * c + dz * sn; mz = -dx * sn + dz * c; }
+    if (e.charge > 0 && (e.type === 'dasher' || e.def.charger) && e.cdx === 0 && e.cdz === 0) { e.cdx = dx; e.cdz = dz; }
     if (e.charge > 0) { e.x += e.cdx * dt * 17; e.z += e.cdz * dt * 17; }
-    else { e.x += dx * sp * dt; e.z += dz * sp * dt; }
+    else { e.x += mx * sp * dt; e.z += mz * sp * dt; }
     e.x += e.kx * dt; e.z += e.kz * dt;
     e.kx *= Math.pow(0.0005, dt); e.kz *= Math.pow(0.0005, dt);
     // separation (cheap, only from later enemies)
     for (let j = i + 1; j < enemies.length; j++) {
       const o = enemies[j];
-      if (!o.alive) continue;
+      if (!o.alive || mv === 'fly' || o.def.move === 'fly') continue; // flyers pass over everything
       const sx = e.x - o.x, sz = e.z - o.z, rr = e.def.r + o.def.r;
       const dd = sx * sx + sz * sz;
       if (dd < rr * rr && dd > 0.0001) {
@@ -978,9 +1008,21 @@ function update(dt) {
     if (!player.dead && d < e.def.r * e.size + 0.45) hurtPlayer(e.def.dmg * (1 + 0.25 * e.tier));
     // visuals
     e.root.position.set(e.x, 0, e.z);
-    e.root.rotation.y = e.charge > 0 ? Math.atan2(e.cdx, e.cdz) : Math.atan2(dx, dz);
-    const sq = Math.sin(t * (e.type === 'runner' ? 22 : 12) + e.phase);
-    e.body.scale.set(1 - sq * 0.06, 1 + sq * 0.1, 1 - sq * 0.06);
+    // smooth turn + lean into the turn
+    const want = e.charge > 0 ? Math.atan2(e.cdx, e.cdz) : sp < 0 ? Math.atan2(-mx, -mz) : Math.atan2(mx, mz);
+    let dy = want - e.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    e.yaw += dy * Math.min(1, dt * (e.charge > 0 ? 20 : 7));
+    e.root.rotation.y = e.yaw;
+    e.body.rotation.z = Math.max(-0.35, Math.min(0.35, -dy * 0.5));
+    if (mv === 'fly') hy = e.def.fly + Math.sin(t * 3 + e.phase) * 0.25;
+    e.body.position.y = hy;
+    e.shadow.scale.setScalar(e.def.r * 2.6 * Math.max(0.5, 1 - hy * 0.25));
+    const fq = mv === 'crawl' ? 26 : e.type === 'runner' || mv === 'run' ? 22 : 12;
+    const sq = Math.sin(t * fq + e.phase), amp = mv === 'crawl' ? 0.6 : mv === 'hop' ? 0 : 1;
+    if (mv === 'fly' && e.def.swoop) e.body.scale.set(1 + Math.sin(t * 30 + e.phase) * 0.35, 1, 1); // wing flap
+    else e.body.scale.set(1 - sq * 0.06 * amp, 1 + sq * 0.1 * amp, 1 - sq * 0.06 * amp);
+    if (mv === 'slither') e.body.rotation.y = Math.sin(t * 5 + e.phase + 1.2) * 0.45;
+    if (mv === 'hop') e.body.rotation.x = e.hop < 0.6 ? -0.25 : 0;
     const pop = e.spawnT < 1 ? 1 + Math.sin(e.spawnT * Math.PI) * 0.3 : 1;
     e.root.scale.setScalar(Math.max(0.01, e.spawnT) * pop * e.size);
     if (e.enraged) e.body.rotation.z = Math.sin(t * 40) * 0.08;
@@ -1033,11 +1075,50 @@ function update(dt) {
 }
 let combo = 0, comboT = 0;
 
+// monster skills
+function enemySkill(e, dt, d, dx, dz, sp) {
+  if (e.skT === undefined) e.skT = 2 + Math.random() * 4;
+  e.skT -= dt;
+  const k = e.def.skill;
+  if (k === 'web') {
+    if (e.skT <= 0 && d < 8 && d > 2) { e.skT = 5 + Math.random() * 3; const b = fireEnemy(e.x, e.z, dx, dz, 7, 0); b.web = true; b.m.material = webMat; sfx('spit'); }
+  } else if (k === 'blink') {
+    if (e.skT <= 0 && d > 5) {
+      e.skT = 4 + Math.random() * 3;
+      burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4);
+      const a = Math.random() * 6.28; e.x = player.x + Math.cos(a) * 3.2; e.z = player.z + Math.sin(a) * 3.2;
+      addRing(e.x, e.z, e.def.glow, 2.5, 0.4); burst(e.x, 1, e.z, e.def.glow, 10, 4, 0.2, 0.4); e.spawnT = 0.3; sfx('zap');
+    }
+  } else if (k === 'slam') {
+    if (e.slam > 0) {
+      e.slam -= dt; e.warn = e.slam;
+      if (e.slam <= 0) {
+        addRing(e.x, e.z, 0xffb000, 3.4, 0.4); burst(e.x, 0.3, e.z, 0xb9ab9c, 18, 6, 0.3, 0.5); sfx('boom'); shake = Math.max(shake, 0.35);
+        if (d < 3.4) hurtPlayer(e.def.dmg * 1.4);
+      }
+      return 0;
+    }
+    if (e.skT <= 0 && d < 3) { e.skT = 3.5; e.slam = 0.7; addRing(e.x, e.z, 0xff4060, 3.4, 0.7, false, 0.5); }
+  }
+  return sp;
+}
+// directional particle jet (fire breath)
+function spray(x, y, z, dx, dz, color, n, speed, spread) {
+  _c.set(color);
+  for (let i = 0; i < n; i++) {
+    const p = parts[pIdx]; pMesh.setColorAt(pIdx, _c); pIdx = (pIdx + 1) % PN;
+    const a = Math.atan2(dx, dz) + (Math.random() - 0.5) * spread * 2, sp = speed * (0.6 + Math.random() * 0.5);
+    Object.assign(p, { x, y, z, vx: Math.sin(a) * sp, vy: 3 + Math.random() * 3, vz: Math.cos(a) * sp, s: 0.35 + Math.random() * 0.35, life: 0.55 });
+    p.max = p.life;
+  }
+  pMesh.instanceColor.needsUpdate = true;
+}
+
 function dasherAI(e, dt, d) {
-  if (e.warn > 0) { e.warn -= dt; if (e.warn <= 0) { e.charge = 0.38; e.cdx = e.cdz = 0; } return 0; }
+  if (e.warn > 0) { e.warn -= dt; if (e.warn <= 0) { e.charge = e.def.charger ? 0.75 : 0.38; e.cdx = e.cdz = 0; } return 0; }
   if (e.charge > 0) { e.charge -= dt; return 0; }
   e.atk -= dt;
-  if (e.atk <= 0 && d < 8) { e.warn = 0.6; e.atk = 2.6 + Math.random(); }
+  if (e.atk <= 0 && d < (e.def.charger ? 12 : 8)) { e.warn = e.def.charger ? 0.8 : 0.6; e.atk = 2.6 + Math.random(); }
   return e.speed;
 }
 function eraseTrail(e) {
@@ -1159,7 +1240,18 @@ function updateWeapons2(dt) {
 function bossAI(e, dt, dx, dz, d) {
   if (e.warn > 0) {
     e.warn -= dt;
-    if (e.warn <= 0) { e.charge = 0.65; e.cdx = dx; e.cdz = dz; shake = Math.max(shake, 0.3); sfx('boss'); }
+    if (e.warn <= 0 && !e.breathing) { e.charge = 0.65; e.cdx = dx; e.cdz = dz; shake = Math.max(shake, 0.3); sfx('boss'); }
+    return 0;
+  }
+  if (e.breathing) { // fire cone
+    e.breath -= dt;
+    const fx = e.x + e.cdx * 2.2, fz = e.z + e.cdz * 2.2;
+    spray(fx, 2.2, fz, e.cdx, e.cdz, Math.random() < 0.5 ? 0xff7a2f : 0xffd166, 6, 13, 0.35);
+    if (Math.random() < 0.3) sfx('boom');
+    const px = player.x - e.x, pz = player.z - e.z, pd = Math.hypot(px, pz);
+    if (pd < 9 && (px * e.cdx + pz * e.cdz) / (pd || 1) > Math.cos(0.4)) hurtPlayer(14);
+    shake = Math.max(shake, 0.15);
+    if (e.breath <= 0) e.breathing = false;
     return 0;
   }
   if (e.stun > 0) { e.stun -= dt; e.body.rotation.y += dt * 8; return 0; }
@@ -1167,7 +1259,10 @@ function bossAI(e, dt, dx, dz, d) {
   if (e.charge > 0) { e.charge -= dt; burst(e.x, 0.3, e.z, 0x888888, 1, 2, 0.4, 0.4); return 0; }
   e.atk -= dt;
   if (e.atk <= 0) {
-    if (Math.random() < 0.4 && d > 5) {
+    if (Math.random() < 0.35 && d < 10) { // FIRE BREATH: telegraph, then a cone of fire toward where you were
+      e.breath = 1.4; e.cdx = dx; e.cdz = dz; e.atk = 3.4; e.warn = 0.6; e.breathing = true; sfx('warn');
+      banner('🔥 FIRE BREATH!', '#ff7a2f');
+    } else if (Math.random() < 0.4 && d > 5) {
       e.warn = 0.85; e.atk = 3.2; sfx('warn');
       addRing(e.x, e.z, 0xff4060, 3.5, 0.85, false, 0.6);
     } else {
@@ -1270,7 +1365,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
-  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();
