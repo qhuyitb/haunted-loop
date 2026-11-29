@@ -17,7 +17,8 @@
 
 ## In progress (2026-11-29, session 03)
 - Round 2 per PLAN.md. Slice A DONE (860f592): monster movement styles + new types + monster skills; tests smoke/onebutton/evolve/loop/zoo pass, bot 150s survives 78s (harder; tune after user plays).
-- Next: Slice B (3 areas: boss drops KEY -> glowing gate -> next area; map changes over time; prettier 3D), then C (gold + scratch card), D (shop, per-hero skills + evolving weapons), E.
+- Slice B DONE: 3 areas + boss->key->gate warp, light drift, motes, ACES+shadows. test/areas.mjs walks the flow. Hooks: warp(n), killBoss(), toGate(), area, gateOpen.
+- Next: C (gold + scratch card), D (shop, per-hero skills + evolving weapons), E.
 - Test hooks: __game.zoom(k), test/zoo.mjs <out> [types] [zoom] [radius]. tools/slim-glb.mjs strips GLB anims (KayKit 4.7MB -> 0.4MB).
 
 ## Next
