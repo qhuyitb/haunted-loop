@@ -10,13 +10,17 @@ await page.goto('http://localhost:4173/');
 await page.waitForTimeout(800);
 await page.screenshot({ path: `${out}/b0-menu.png` });
 await page.tap('#startBtn', { force: true });
-// one-button bot: hold to loop when bugs are near, release to run straight toward the swarm, steer away from edge
-await page.evaluate(() => { setInterval(() => {
-  const g = window.__game, p = g.player; let n = 0;
-  for (const e of g.list) { const dx = p.x - e.x, dz = p.z - e.z; if (dx * dx + dz * dz < 40) n++; }
-  const edge = Math.hypot(p.x, p.z) > 28;
-  g.setHold(n > 3 || edge || Math.random() < 0.3);
-}, 100); });
+// one-button bot (rotating arrow): pick a wanted direction (circle the swarm, flee contact), hold while the arrow points close to it
+await page.evaluate(() => { let ang = 0, holding = false; setInterval(() => {
+  const g = window.__game, p = g.player; let fx = 0, fz = 0, cx = 0, cz = 0, n = 0;
+  for (const e of g.list) { const dx = p.x - e.x, dz = p.z - e.z, d2 = dx * dx + dz * dz + 0.1; if (d2 < 6) { fx += dx / d2 * 2; fz += dz / d2 * 2; } if (d2 < 100) { cx += e.x; cz += e.z; n++; } }
+  ang += 0.08;
+  let mx = Math.cos(ang) + fx * 0.8, mz = Math.sin(ang) + fz * 0.8;
+  if (n) { mx += (cx / n - p.x) * 0.03; mz += (cz / n - p.z) * 0.03; }
+  mx += -p.x * 0.02; mz += -p.z * 0.02;
+  let d = Math.atan2(mx, mz) - g.aim; d = Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
+  holding = holding ? d < 1.2 : d < 0.35; g.setHold(holding);
+}, 50); });
 const start = Date.now(); let shot = 0;
 while ((Date.now() - start) / 1000 < secs) {
   await page.waitForTimeout(500);

@@ -7,8 +7,8 @@ import { loadModels, bakeStatic, animated } from './models.js';
 export const THEME = {
   title: 'INFINITE<br>LOOP',
   subtitle: 'One button. Endless loops.',
-  howto: '🔘 <b>ONE BUTTON.</b> You always run forward<br>👆 <b>Hold</b> anywhere to turn, <b>release</b> to go straight<br>➰ Close a loop around bugs to delete them all!<br>🚀 Hold long, then <b>release</b> = slingshot dash (invincible)<br>⚡ You shoot automatically. Level up: tap when your pick lights up',
-  hint: 'HOLD TO LOOP!',
+  howto: '🔘 <b>ONE BUTTON.</b> An arrow spins around you<br>👆 <b>Hold</b> anywhere = run where it points, <b>release</b> = stop<br>➰ Close a loop around bugs to delete them all!<br>🚀 Hold long, then <b>release</b> = slingshot dash (invincible)<br>⚡ You shoot automatically. Level up: tap when your pick lights up',
+  hint: 'HOLD TO RUN!',
   bossName: 'THE KERNEL PANIC',
   bossAt: 180, // seconds until the boss arrives
   winTitle: 'SYSTEM CLEAN!',
@@ -73,7 +73,7 @@ export const THEME = {
     fire:   { icon: '🔥', name: 'Hot Wire',      desc: 'Your trail burns bugs that touch it', color: 0xff7a2f },
     mine:   { icon: '🧨', name: 'Logic Bomb',    desc: 'Drop mines as you run', color: 0xff3355 },
     dashpow:{ icon: '🎯', name: 'Slingshot+', desc: 'Dash hits harder and ends in a shockwave', color: 0xffe14d },
-    tight:  { icon: '🔄', name: 'Tight Turn', desc: 'Smaller, faster loops while holding', color: 0x1fb6ff },
+    tight:  { icon: '🔄', name: 'Quick Aim', desc: 'Arrow spins 20% faster', color: 0x1fb6ff },
     loopblast:{ icon: '💣', name: 'Stack Overflow', desc: 'Closed loops explode outward', color: 0xffe14d },
   },
 };

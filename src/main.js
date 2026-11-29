@@ -338,13 +338,25 @@ const trailMesh = new THREE.Mesh(trailGeo, new THREE.MeshBasicMaterial({ vertexC
 trailMesh.frustumCulled = false;
 scene.add(trailMesh);
 const trailCol = new THREE.Color(THEME.fx.trail);
-// one-button helpers: ghost circle = where a hold will loop; charge ring = slingshot power
-const ghost = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64), new THREE.MeshBasicMaterial({ color: THEME.fx.trail, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
-ghost.rotation.x = -Math.PI / 2; ghost.position.y = 0.06; scene.add(ghost);
+// one-button helpers: spinning aim arrow (hold = run where it points); charge ring = slingshot power
+const arrow = new THREE.Group(); scene.add(arrow);
+{
+  const sh = new THREE.Shape(); sh.moveTo(-0.42, 1.35); sh.lineTo(0, 2.05); sh.lineTo(0.42, 1.35); sh.lineTo(0.16, 1.42); sh.lineTo(0.16, 1.0); sh.lineTo(-0.16, 1.0); sh.lineTo(-0.16, 1.42); sh.closePath();
+  const g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI);
+  const head = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+  head.position.y = 0.12; arrow.add(head);
+  const lg = new THREE.PlaneGeometry(0.12, 4.5); lg.rotateX(-Math.PI / 2); lg.translate(0, 0, 4.4);
+  const line = new THREE.Mesh(lg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false }));
+  line.position.y = 0.1; arrow.add(line);
+  const dial = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.05, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }));
+  dial.rotation.x = -Math.PI / 2; dial.position.y = 0.08; arrow.userData.dial = dial; scene.add(dial);
+  arrow.userData.head = head; arrow.userData.line = line;
+}
+let aim = 0;
 const charge = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 48, 1, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
 charge.rotation.x = -Math.PI / 2; charge.position.y = 0.09; scene.add(charge);
 const dash = { t: 0, hold: 0, was: false };
-const DASH_MIN = 0.55, DASH_FULL = 1.6; // hold seconds for weakest / strongest slingshot
+const DASH_MIN = 0.9, DASH_FULL = 2.0; // hold seconds for weakest / strongest slingshot
 
 let trailPulse = 0;
 const head = { x: 0, z: 0 };
@@ -566,7 +578,7 @@ const UPG = [
   { id: 'fire', max: 4, apply: () => { W.fireLv++; trailCol.set(THEME.fx.fire); } },
   { id: 'mine', max: 4, apply: () => W.mineLv++ },
   { id: 'dashpow', max: 4, apply: () => W.dashLv++ },
-  { id: 'tight', max: 2, apply: () => (W.turnR *= 0.82) },
+  { id: 'tight', max: 3, apply: () => (W.aimSpin *= 1.2) },
 ];
 const HEAL = { id: 'heal', max: 999, apply: () => healPlayer(player.maxHp * 0.4) };
 
@@ -656,10 +668,10 @@ function resetGame() {
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
   Object.assign(player, { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
-  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 4.2, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, turnR: 2.3, dashLv: 0 };
+  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 6, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, aimSpin: 2.6, dashLv: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
   evoTier = 0; heroForm = 0; relics.clear(); applyForm();
-  lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0;
+  lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0; aim = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
   trail.length = 0; loops = 0; bestLoop = 0;
@@ -779,10 +791,13 @@ function update(dt) {
   if (!player.dead) {
     const hold = input.hold || keys.Space;
     const hh = $('holdHint');
-    if (t < 10) { hh.classList.remove('hidden'); hh.textContent = hold ? (dash.hold >= DASH_MIN ? '🚀 RELEASE = DASH!' : '↻ TURNING…') : '👆 HOLD = TURN · RELEASE = STRAIGHT'; }
+    if (t < 10) { hh.classList.remove('hidden'); hh.textContent = hold ? (dash.hold >= DASH_MIN ? '🚀 RELEASE = DASH!' : '🏃 RUNNING… release to stop') : '👆 HOLD = RUN where the arrow points'; }
     else if (hold && dash.hold >= DASH_MIN && t < 40) { hh.classList.remove('hidden'); hh.textContent = '🚀 RELEASE = DASH!'; }
     else hh.classList.add('hidden');
-    if (hold) { player.face -= (player.speed / W.turnR) * dt; dash.hold += dt; }
+    if (!hold && dash.t <= 0) aim += W.aimSpin * dt; // arrow keeps spinning while you stand still
+    if (hold || dash.t > 0) player.face = aim;
+    else { let d = aim - player.face; d = Math.atan2(Math.sin(d), Math.cos(d)); player.face += d * Math.min(1, dt * 10); }
+    if (hold) dash.hold += dt;
     else if (dash.was) { // release = slingshot when charged
       if (dash.hold >= DASH_MIN) {
         const p = Math.min(1, (dash.hold - DASH_MIN) / (DASH_FULL - DASH_MIN));
@@ -808,26 +823,23 @@ function update(dt) {
       }
       if (Math.random() < 0.6) burst(player.x, 0.4, player.z, 0xffe14d, 1, 2, 0.2, 0.3);
     }
-    const sp = player.speed * (dashing ? 2.6 + dash.pow : 1);
-    const mx = Math.sin(player.face), mz = Math.cos(player.face);
+    const moving = hold || dashing;
+    const sp = moving ? player.speed * (dashing ? 2.6 + dash.pow : 1) : 0;
+    const mx = Math.sin(aim), mz = Math.cos(aim);
     player.x += mx * sp * dt; player.z += mz * sp * dt;
-    // ghost loop preview (center is to the right of travel) + charge ring
-    const gr = W.turnR;
-    ghost.position.x = player.x - Math.cos(player.face) * gr; ghost.position.z = player.z + Math.sin(player.face) * gr;
-    ghost.scale.setScalar(gr);
-    ghost.material.opacity += ((hold ? 0.55 : 0.16) - ghost.material.opacity) * Math.min(1, dt * 8);
+    // aim arrow
+    arrow.position.set(player.x, 0, player.z); arrow.rotation.y = aim;
+    arrow.userData.dial.position.x = player.x; arrow.userData.dial.position.z = player.z;
+    arrow.userData.head.material.color.set(hold ? P_.accent : 0xffffff);
+    arrow.userData.line.material.opacity = hold ? 0.55 : 0.3;
+    arrow.scale.setScalar(hold ? 1.1 : 1 + Math.sin(t * 8) * 0.04);
     const cp = dash.hold < DASH_MIN ? dash.hold / DASH_MIN * 0.4 : 0.4 + 0.6 * Math.min(1, (dash.hold - DASH_MIN) / (DASH_FULL - DASH_MIN));
     charge.position.x = player.x; charge.position.z = player.z;
     charge.scale.setScalar(0.6 + cp * 0.9 + (cp >= 1 ? Math.sin(t * 30) * 0.08 : 0));
     charge.material.opacity = hold ? 0.15 + cp * 0.7 : Math.max(0, charge.material.opacity - dt * 4);
     charge.material.color.set(dash.hold >= DASH_MIN ? (cp >= 1 ? 0xff7a2f : 0xffe14d) : 0xffffff);
     const pl = Math.hypot(player.x, player.z);
-    if (pl > R - 0.6) { // hit the arena edge: slide along it, nose turned back inward
-      player.x *= (R - 0.6) / pl; player.z *= (R - 0.6) / pl;
-      let d = Math.atan2(-player.x, -player.z) - player.face; d = Math.atan2(Math.sin(d), Math.cos(d));
-      player.face += d * Math.min(1, dt * 3);
-    }
-    const moving = true;
+    if (pl > R - 0.6) { player.x *= (R - 0.6) / pl; player.z *= (R - 0.6) / pl; } // arena edge
     hero.root.position.set(player.x, 0, player.z);
     hero.root.rotation.y = player.face;
     hero.root.scale.setScalar(FORMS[heroForm].scale);
@@ -1283,7 +1295,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
-  setHold(h) { input.hold = h; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();
