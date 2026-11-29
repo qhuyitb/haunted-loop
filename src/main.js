@@ -257,7 +257,7 @@ function setAura(e) {
 }
 function evolveBugs(tier) {
   evoTier = tier;
-  banner(`🧬 BUGS EVOLVED! TIER ${tier}`, '#' + new THREE.Color(TIER_COL[tier]).getHexString());
+  banner(`👹 MONSTERS GROW STRONGER! TIER ${tier}`, '#' + new THREE.Color(TIER_COL[tier]).getHexString());
   sfx('boss'); shake = Math.max(shake, 0.5); $('flash').style.opacity = 0.5; setTimeout(() => ($('flash').style.opacity = 0), 90);
   for (const e of enemies) if (e.alive && !e.boss && e.tier < tier) {
     const up = (1 + 0.6 * tier) / (1 + 0.6 * e.tier);
