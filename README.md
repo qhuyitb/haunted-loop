@@ -41,8 +41,8 @@ Your trail is a lasso. Run a loop around monsters and they're all banished at on
 - Phone: touch and hold anywhere. Desktop: mouse button or Space.
 - Level-up cards light up one by one. Tap when your pick is lit.
 
-### Made with AI tools
-Code, design and balancing were done with **Claude Code** (Anthropic). Sound effects and music are synthesized in code (Web Audio). Engine: three.js, built with Vite.
+### Tech
+Built with three.js and Vite. Sound effects and music are synthesized in code (Web Audio).
 
 ### Credits (CC0 assets)
 - KayKit Adventurers, Skeletons and Halloween Bits, by Kay Lousberg (kaylousberg.com), CC0
