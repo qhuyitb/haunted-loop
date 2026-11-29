@@ -45,3 +45,31 @@ Each slice: build, run tests (loop/onebutton/evolve/bot), screenshot, commit on 
 - User wanted a drag joystick; told them it breaks One Button theme. Keep rotating arrow.
 - Stop-to-shoot: while released (standing) auto-fire much faster/stronger; while running (hold) weak/no fire.
 - Stage/room flow: clear a wave -> an arch gate glows -> run into it -> next stage (harder, new layout/tint), boss stage at the end.
+
+## Round 2 (user request 2026-11-29 evening): variety, maps, meta, prettier 3D
+Order = value per hour before the deadline. Each slice: build, tests (smoke/onebutton/evolve/bot + slice test), screenshot review, commit on `dev`.
+
+### Slice A — Monsters that fly, crawl, slither, hop (replaces old slice 2)
+- Movement styles per enemy def `move`: `crawl` (low, fast leg wiggle), `slither` (sine side-to-side path, body yaw wiggle), `hop` (parabolic hops, idle between), `fly` (hover y 1.2-1.8, bob, weave, no ground shadow scale), `walk` (default). Smooth turn (yaw lerp) + lean into turns for all.
+- New types: `wolf` (Wolf.glb, pack of 5 from one side, fast), `ghost` (procedural translucent toon sheet, fly, phases through, weave), `bat` (procedural, fly, swoops in fast then retreats), `snake` (Snake.glb, slither), `skeleton` (KayKit Skeleton_Minion, walk, t>=60), `knightskel` (Skeleton_Warrior, heavy tank t>=120), `bull` (Bull.glb, telegraph then long charge). Brighten spider (cfg.bright).
+- bakeStatic keeps uv + texture map for KayKit textured models. Copy only needed GLBs to public/models.
+- Test: `test/zoo.mjs` spawns every type, screenshots, no console errors.
+
+### Slice B — 3 maps that change over time + prettier 3D
+- Run = 3 stages on the clock: Stage 1 Haunted Graveyard (0-60s, dusk), Stage 2 Pumpkin Woods (60-120s, sunset orange), Stage 3 Blood Moon Crypt (120s-boss, night red). Switch coincides with bug evolution: white flash + banner "STAGE 2: PUMPKIN WOODS", map group swap, palette/fog/light lerp over 2s. HUD shows stage.
+- Within a stage lighting drifts (sun angle/colour, fog) so the map visibly changes with time.
+- map.js builds one Group per map from Halloween Bits (shared gltf load), each merged into one mesh.
+- 3D look: ACES tone mapping, real directional shadow (1024, small frustum following the hero; casters = hero, boss, elites, map props; swarm keeps blob shadows), gradient sky dome, ambient particles per map (fireflies / falling leaves / embers), emissive accents.
+- Test: skipTo(65)/skipTo(125) screenshots of each map.
+
+### Slice C — Gold + bounty scratch card
+- Enemies drop gold coins (heavy/elite/boss more). Run gold shown in HUD; banked to localStorage at game over.
+- Bounty meter in HUD fills with kills (goal 40, then +25 each ticket). Full -> game pauses, scratch-card screen: 3x3 hidden cells, scratch with finger/mouse drag (menu input, allowed by jam rule), auto-reveal at 60% or "REVEAL" button. 3 matching symbols = prize (Jackpot gold, free upgrade pick, full heal, Frenzy/Freeze/Vacuum, gold x small); no match = consolation gold.
+- Test: hook fills meter, script drags across the card, checks prize applied.
+
+### Slice D — Shop + hero ranks that look different
+- Menu SHOP button -> screen with gold total and buys: Hero Rank 1-5 (model + weapon + colour per rank: Rogue_Hooded -> Rogue -> Knight -> Barbarian -> Mage, each with stat bonus), Max HP, Damage, Magnet, Gold gain. Prices rise per level. Only the current rank's model is loaded (lazy load on buy/preview).
+- Menu preview shows current rank model turning.
+- Test: give gold via localStorage, buy, rank model changes, stats applied at start.
+
+### Slice E — if time: weapon VFX (old slice 5), then zip + itch page.

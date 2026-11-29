@@ -15,5 +15,8 @@
 - Evolution pass (see git log): spawn portals (bugs climb out 0.8s, harmless), bug tiers at 60/120/240s (bigger, tougher, aura ring, living bugs mutate; tier2 enrage <50% HP; tier3 split on death), hero forms at LV 5/10/15 (THEME.heroForms: scale, aura, halo, trail color, heal), one glowing relic orb per upgrade taken, new upgrades Slingshot+ (dashpow) and Tight Turn (tight), on-screen HOLD hint first 10s.
 - Tests pass: loop, onebutton, evolve (`test/evolve.mjs`), bot (~91s survive), no console errors.
 
+## In progress (2026-11-29, session 03)
+- User asked: diverse monsters (fly/crawl/slither), 3 maps that change over time + stages, kill meter -> scratch-card reward, gold + shop with hero ranks that look different, prettier 3D. Plan = PLAN.md slices A-E. Last commit 1393d6b, tests passed at 1ed7c12.
+
 ## Next
 - User plays on phone → tune. Maybe shop/items (user mentioned "mua vật phẩm", not built). Build zip, itch page text + AI tools list. Deadline 2026-11-30 22:00 VN: https://itch.io/jam/slapjam-ai-3
