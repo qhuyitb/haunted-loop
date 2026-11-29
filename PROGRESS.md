@@ -20,7 +20,8 @@
 - Slice B DONE: 3 areas + boss->key->gate warp, light drift, motes, ACES+shadows. test/areas.mjs walks the flow. Hooks: warp(n), killBoss(), toGate(), area, gateOpen.
 - Slice C DONE: gold + bounty -> scratch ticket (test/scratch.mjs, hook ticket()). localStorage key "gold" = bank.
 - Slice D DONE: shop + 4 heroes + weapon evolution + permanent upgrades (test/heroes.mjs). localStorage: gold, heroes, hero, upg.
-- Next: user plays on phone + feedback; E (zip + itch page). Was: D (shop, per-hero skills + evolving weapons), E.
+- Pushed to https://github.com/qhuyitb/haunted-loop (dev). haunted-loop.zip + ITCH_PAGE.md ready; itch upload + jam submit NOT done yet (Chrome extension not connected).
+- Next: user plays on phone + feedback; submit on itch before 30/11 22:00 VN. Was: D (shop, per-hero skills + evolving weapons), E.
 - Test hooks: __game.zoom(k), test/zoo.mjs <out> [types] [zoom] [radius]. tools/slim-glb.mjs strips GLB anims (KayKit 4.7MB -> 0.4MB).
 
 ## Next
