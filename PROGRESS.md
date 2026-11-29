@@ -16,7 +16,9 @@
 - Tests pass: loop, onebutton, evolve (`test/evolve.mjs`), bot (~91s survive), no console errors.
 
 ## In progress (2026-11-29, session 03)
-- User asked: diverse monsters (fly/crawl/slither), 3 maps that change over time + stages, kill meter -> scratch-card reward, gold + shop with hero ranks that look different, prettier 3D. Plan = PLAN.md slices A-E. Last commit 1393d6b, tests passed at 1ed7c12.
+- Round 2 per PLAN.md. Slice A DONE (860f592): monster movement styles + new types + monster skills; tests smoke/onebutton/evolve/loop/zoo pass, bot 150s survives 78s (harder; tune after user plays).
+- Next: Slice B (3 areas: boss drops KEY -> glowing gate -> next area; map changes over time; prettier 3D), then C (gold + scratch card), D (shop, per-hero skills + evolving weapons), E.
+- Test hooks: __game.zoom(k), test/zoo.mjs <out> [types] [zoom] [radius]. tools/slim-glb.mjs strips GLB anims (KayKit 4.7MB -> 0.4MB).
 
 ## Next
 - User plays on phone → tune. Maybe shop/items (user mentioned "mua vật phẩm", not built). Build zip, itch page text + AI tools list. Deadline 2026-11-30 22:00 VN: https://itch.io/jam/slapjam-ai-3
