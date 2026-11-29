@@ -40,3 +40,8 @@ Each slice: build, run tests (loop/onebutton/evolve/bot), screenshot, commit on 
 
 ## Next (state at end of 2026-11-29 session, last commit 1ed7c12 map)
 - Slice 2 enemies (brighten spiders, smooth movement, more/wolves/skeletons), then slice 4 coins + character select + shop, slice 5 weapon VFX, then zip + itch page.
+
+## Idea pending user OK (2026-11-29): Archero-style genre mechanics, own theme
+- User wanted a drag joystick; told them it breaks One Button theme. Keep rotating arrow.
+- Stop-to-shoot: while released (standing) auto-fire much faster/stronger; while running (hold) weak/no fire.
+- Stage/room flow: clear a wave -> an arch gate glows -> run into it -> next stage (harder, new layout/tint), boss stage at the end.
