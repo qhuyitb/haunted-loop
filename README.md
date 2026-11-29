@@ -1,12 +1,22 @@
 # Haunted Loop
 
-**Title:** Haunted Loop
-**Short description (tagline):** One button. Lasso the monsters.
-**Kind of project:** HTML (played in browser) · Viewport 720 × 1280 · Mobile friendly · Orientation: Portrait · Fullscreen button: on
-**Genre:** Action · **Tags:** one-button, survivor, roguelite, mobile, 3d, halloween
-**Jam:** Slapjam #3 — theme **One Button**
+<p align="center"><img src="itch/cover.png" alt="Haunted Loop" width="630"></p>
 
----
+<p align="center">
+  <b>▶ Play now (free, in your browser, phone or desktop):</b><br>
+  <a href="https://qhuyitb.itch.io/haunted-loop"><b>itch.io</b></a> ·
+  <a href="https://qhuyitb.github.io/haunted-loop/"><b>GitHub Pages</b></a>
+</p>
+
+<p align="center"><i>One button. Lasso the monsters.</i> Entry for <a href="https://itch.io/jam/slapjam-ai-3">Slapjam #3</a> (theme: One Button).</p>
+
+<p align="center">
+  <img src="itch/4-firerex.png" width="19%">
+  <img src="itch/3-woods.png" width="19%">
+  <img src="itch/5-ticket.png" width="19%">
+  <img src="itch/1-menu.png" width="19%">
+  <img src="itch/2-graveyard.png" width="19%">
+</p>
 
 ## Description
 
