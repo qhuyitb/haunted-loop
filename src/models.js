@@ -7,6 +7,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const gltfs = {};
+export async function loadOne(url) { if (!gltfs[url]) gltfs[url] = await new GLTFLoader().loadAsync(url); }
 export async function loadModels(cfgs, onProgress) {
   const loader = new GLTFLoader();
   const urls = [...new Set(Object.values(cfgs).map((c) => c.url))];
@@ -73,7 +74,7 @@ export function animated(cfg, toon) {
   const model = SkeletonUtils.clone(g.scene);
   model.traverse((o) => {
     if (!o.isMesh) return;
-    if (cfg.show && !cfg.show.some((h) => o.name.includes(h))) { o.visible = false; return; }
+    if (cfg.show && !cfg.show.some((h) => o.name.startsWith(h)) && !(cfg.extra || []).includes(o.name)) { o.visible = false; return; }
     const m = o.material;
     o.material = toon(m.color.getHex(), m.map ? { map: m.map } : {});
     o.frustumCulled = false;

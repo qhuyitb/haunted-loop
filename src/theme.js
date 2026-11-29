@@ -2,7 +2,7 @@
 // Re-theming the game = editing this file.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { loadModels, bakeStatic, animated } from './models.js';
+import { loadModels, loadOne, bakeStatic, animated } from './models.js';
 
 export const THEME = {
   title: 'INFINITE<br>LOOP',
@@ -30,7 +30,7 @@ export const THEME = {
   waveBanners: { 45: 'SWARM INCOMING!', 100: 'THEY MULTIPLY!', 150: 'MAXIMUM BUGS!' },
   // 3D models (CC0: KayKit by Kay Lousberg, Quaternius). anim = full skinned animation, else baked static pose.
   models: {
-    hero:     { url: 'models/hero_Mage.glb', height: 1.9, anim: true, idle: 'Idle', run: 'Running_A', death: 'Death_A', show: ['Mage_', '2H_Staff'] },
+    hero:     { url: 'models/hero_Mage.glb', height: 1.9, anim: true, idle: 'Idle', run: 'Running_A', death: 'Death_A', show: ['Mage_'] },
     grunt:    { url: 'models/Spider.glb', height: 0.95, bright: 0.3 },
     runner:   { url: 'models/Rat.glb', height: 0.85, pose: 'run' },
     tank:     { url: 'models/Triceratops.glb', height: 1.6 },
@@ -48,6 +48,36 @@ export const THEME = {
     elite:    { url: 'models/Stegosaurus.glb', height: 2.6, anim: true, walk: 'Walk' },
     bullking: { url: 'models/Bull.glb', height: 3.4, anim: true, walk: 'Gallop' },
     boss:     { url: 'models/Trex.glb', height: 4.5, anim: true, walk: 'Run' },
+  },
+  // playable heroes: own auto-weapon, own dash skill (the one button), weapon evolves at hero forms (LV 5/10/15) incl. the model held in hand
+  heroes: {
+    mage: { name: 'Mage', price: 0, url: 'models/hero_Mage.glb', body: ['Mage_'], icon: '🧙',
+      weapons: [['1H_Wand'], ['1H_Wand', 'Spellbook_open'], ['2H_Staff'], ['2H_Staff', 'Spellbook_open']],
+      evo: ['Magic Bolt', 'Twin Bolts', 'Exploding Orbs', 'Archmage Storm'],
+      skill: 'FROST NOVA', skillDesc: 'Dash ends in a freezing blast', hp: 110, speed: 6,
+      shot: { kind: 'orb', dmg: 12, cd: 0.55, pierce: 0, speed: 22, life: 0.9, knock: 3.5, color: 0x8ff9ff } },
+    rogue: { name: 'Rogue', price: 300, url: 'models/hero_Rogue_Hooded.glb', body: ['Rogue_'], icon: '🗡️',
+      weapons: [['Knife'], ['Knife', 'Knife_Offhand'], ['1H_Crossbow', 'Knife_Offhand'], ['2H_Crossbow']],
+      evo: ['Throwing Knife', 'Twin Knives', 'Piercing Bolts', 'Repeater Crossbow'],
+      skill: 'FAN OF KNIVES', skillDesc: 'Dash throws knives all around', hp: 95, speed: 6.8,
+      shot: { kind: 'knife', dmg: 8, cd: 0.34, pierce: 1, speed: 27, life: 0.8, knock: 2, color: 0xeef2ff } },
+    knight: { name: 'Knight', price: 700, url: 'models/hero_Knight.glb', body: ['Knight_'], icon: '🛡️',
+      weapons: [['1H_Sword', 'Round_Shield'], ['1H_Sword', 'Badge_Shield'], ['2H_Sword'], ['2H_Sword']],
+      evo: ['Sword Wave', 'Double Wave', 'Stunning Wave', 'Holy Greatsword'],
+      skill: 'SHIELD BASH', skillDesc: 'Dash blasts enemies away + 1.5s shield', hp: 150, speed: 5.6,
+      shot: { kind: 'wave', dmg: 16, cd: 0.7, pierce: 3, speed: 15, life: 0.5, knock: 7, color: 0x9fd0ff } },
+    barbarian: { name: 'Barbarian', price: 1200, url: 'models/hero_Barbarian.glb', body: ['Barbarian_Hat', 'Barbarian_Cape', 'Barbarian_Arm', 'Barbarian_Body', 'Barbarian_Head', 'Barbarian_Leg'], icon: '🪓',
+      weapons: [['1H_Axe'], ['1H_Axe', '1H_Axe_Offhand'], ['2H_Axe'], ['2H_Axe', 'Barbarian_Round_Shield']],
+      evo: ['Hand Axe', 'Twin Axes', 'Crushing Axe', 'Berserker Greataxe'],
+      skill: 'WHIRLWIND', skillDesc: 'Dash ends in a spinning axe storm', hp: 135, speed: 6.2,
+      shot: { kind: 'axe', dmg: 20, cd: 0.85, pierce: 1, speed: 15, life: 0.8, knock: 9, color: 0xffb36b } },
+  },
+  // permanent shop upgrades (gold): price = base * (lv + 1)^1.5
+  shop: {
+    hp:     { icon: '❤️', name: 'Vitality', desc: '+15 max HP', max: 5, base: 40 },
+    dmg:    { icon: '⚔️', name: 'Sharpness', desc: '+8% damage', max: 5, base: 50 },
+    magnet: { icon: '🧲', name: 'Greed Magnet', desc: '+15% pickup range', max: 3, base: 35 },
+    gold:   { icon: '🪙', name: 'Lucky Purse', desc: '+20% gold from coins', max: 4, base: 45 },
   },
   palette: {
     bg: 0x2c2540, fog: 0x2c2540,
@@ -159,6 +189,13 @@ function fromModel(key) {
   return { root, body, cfg };
 }
 
+// switch the playable hero: load only its GLB, show body + every weapon mesh it can hold (main toggles which)
+export async function loadHero(id) {
+  const h = THEME.heroes[id], m = THEME.models.hero;
+  Object.assign(m, { url: h.url, show: h.body, extra: [...new Set(h.weapons.flat())] });
+  await loadOne(h.url);
+  return buildHero();
+}
 export function buildHero() {
   const fm = fromModel('hero'); if (fm) return fm;
   const root = new THREE.Group(), body = new THREE.Group();

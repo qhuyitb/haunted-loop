@@ -117,3 +117,22 @@ button.small { font: inherit; font-weight: 800; font-size: 15px; margin-top: 16p
 @keyframes pop { 50% { transform: scale(1.18); } }
 #foil { position: absolute; inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); border-radius: 12px; touch-action: none; cursor: crosshair; transition: opacity .4s; }
 #prize { margin-top: 14px; font-size: 22px; font-weight: 900; color: #ffd166; text-shadow: 0 2px 0 #000a; }
+
+/* shop */
+#heroLine { margin: 4px 0 10px; font-weight: 800; color: #ffd166; text-shadow: 0 1px 2px #000; }
+#shop { justify-content: flex-start; overflow-y: auto; background: radial-gradient(circle at 50% 20%, #2a1d55f2, #0b0618f8); padding-top: max(24px, env(safe-area-inset-top)); }
+#shop h2 { margin-bottom: 2px; }
+#shopGold { font-size: 20px; font-weight: 900; color: #ffd166; margin-bottom: 6px; }
+.shopsec { align-self: stretch; text-align: left; font-weight: 900; letter-spacing: 1px; margin: 12px 4px 6px; opacity: .9; }
+.shopsec small { font-weight: 600; opacity: .7; letter-spacing: 0; }
+#shopHeroes, #shopUpg { display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.sc { display: flex; align-items: center; gap: 12px; text-align: left; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.15); cursor: pointer; }
+.sc.sel { border-color: #ffd166; box-shadow: 0 0 16px #ffd16688; background: rgba(255,209,102,.12); }
+.sc .ic { font-size: 30px; width: 40px; text-align: center; flex: none; }
+.sc b { display: block; font-size: 16px; }
+.sc small { display: block; font-size: 12px; opacity: .85; }
+.sc .evo { color: #8ff9ff; }
+.sc .tag { margin-left: auto; flex: none; font-size: 12px; font-weight: 900; padding: 6px 9px; border-radius: 10px; background: #ffd166; color: #10061f; white-space: nowrap; }
+.sc .tag.off { background: #555; color: #bbb; }
+.sc .tag.own { background: #4ee6ff; }
+#shopBack { margin-top: 16px; flex: none; }

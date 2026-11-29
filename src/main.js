@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { THEME, buildHero, buildEnemy, buildBoss, bake, loadAssets } from './theme.js';
+import { THEME, loadHero, buildEnemy, buildBoss, bake, loadAssets } from './theme.js';
 import { buildMaps } from './map.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { initAudio, sfx, startMusic, toggleMute, isMuted, setIntense } from './audio.js';
 
 // ================= setup =================
@@ -85,9 +86,29 @@ await loadAssets((p) => { $('startBtn').textContent = `LOADING ${Math.round(p * 
 const world = await buildMaps(scene, R, glowSprite);
 for (const a of world.areas) for (const s of a.glows) s.userData.base = s.scale.x;
 $('startBtn').disabled = false; $('startBtn').textContent = 'PLAY';
-const hero = buildHero();
-hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-scene.add(hero.root);
+// ---------- save data: bank gold, owned heroes, selected hero, shop levels ----------
+const save = {
+  get gold() { return +localStorage.getItem('gold') || 0; }, set gold(v) { localStorage.setItem('gold', v); },
+  owned: JSON.parse(localStorage.getItem('heroes') || '["mage"]'),
+  hero: localStorage.getItem('hero') || 'mage',
+  upg: JSON.parse(localStorage.getItem('upg') || '{}'),
+  write() { localStorage.setItem('heroes', JSON.stringify(this.owned)); localStorage.setItem('hero', this.hero); localStorage.setItem('upg', JSON.stringify(this.upg)); },
+};
+if (!THEME.heroes[save.hero]) save.hero = 'mage';
+let hero, HERO;
+async function setHero(id) {
+  const h = await loadHero(id);
+  if (hero) scene.remove(hero.root);
+  hero = h; HERO = THEME.heroes[id];
+  hero.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  scene.add(hero.root);
+  showWeapon(0);
+}
+function showWeapon(tier) {
+  const want = HERO.weapons[tier], all = HERO.weapons.flat();
+  hero.root.traverse((o) => { if (all.includes(o.name)) o.visible = want.includes(o.name); });
+}
+await setHero(save.hero);
 
 // ================= hero evolution: forms at levels + one glowing relic per upgrade =================
 const FORMS = THEME.heroForms;
@@ -110,11 +131,43 @@ function applyForm() {
 function checkForm() {
   let nf = 0; FORMS.forEach((f, i) => { if (player.level >= f.level) nf = i; });
   if (nf <= heroForm) return;
+  for (let f = heroForm + 1; f <= nf; f++) evolveWeapon(f);
   heroForm = nf; applyForm();
-  banner(`✨ EVOLVED: ${FORMS[nf].name.toUpperCase()}!`, '#' + new THREE.Color(FORMS[nf].color).getHexString());
+  banner(`✨ WEAPON EVOLVED: ${HERO.evo[nf].toUpperCase()}!`, '#' + new THREE.Color(FORMS[nf].color).getHexString());
   sfx('heal'); sfx('level'); shake = Math.max(shake, 0.5);
   addRing(player.x, player.z, FORMS[nf].color, 9, 0.8); burst(player.x, 1.2, player.z, FORMS[nf].color, 40, 8, 0.3, 0.8);
   healPlayer(player.maxHp * 0.3);
+}
+// weapon evolution: tier 1 = +1 shot, tier 2 = the hero's trait, tier 3 = bigger, stronger, golden
+function evolveWeapon(f) {
+  showWeapon(f);
+  if (f === 1) W.multishot++;
+  else if (f === 2) {
+    if (save.hero === 'mage') W.shotBoom = 1.6;
+    else if (save.hero === 'rogue') { W.pierce += 2; W.boltCd *= 0.85; }
+    else if (save.hero === 'knight') { W.shotStun = 0.6; W.shotScale *= 1.4; }
+    else { W.knock += 6; W.boltDmg *= 1.3; W.shotScale *= 1.3; }
+  } else if (f === 3) { W.boltDmg *= 1.4; W.shotScale *= 1.25; W.shotGold = true; }
+}
+// hero skill = what your slingshot dash does (still the one button)
+const shieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.5, 20, 14), new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending }));
+shieldMesh.visible = false; scene.add(shieldMesh);
+function heroSkill(ph) {
+  const id = save.hero, p = dash.pow || 0, f = heroForm;
+  const around = (r, fn) => { for (const e of enemies) if (e.alive) { const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < r + e.def.r) fn(e, dx / (d || 1), dz / (d || 1)); } };
+  if (id === 'rogue' && ph === 'start') {
+    const n = 10 + 2 * f;
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; fire(player.x, player.z, Math.sin(a), Math.cos(a), W.shot.speed, W.boltDmg * 1.5, W.pierce + 2); }
+    sfx('throw');
+  } else if (id === 'knight' && ph === 'start') {
+    player.shield = 1.5; player.inv = Math.max(player.inv, 1.5);
+    addRing(player.x, player.z, 0x9fd0ff, 4.5, 0.4); sfx('boom'); shake = Math.max(shake, 0.4);
+    around(4.5, (e, nx, nz) => { damageEnemy(e, (20 + 25 * p) * (1 + 0.3 * f), nx, nz, 18); e.stun = Math.max(e.stun, 0.6); });
+  } else if (id === 'mage' && ph === 'end') {
+    const r = 4.2 + f * 0.6;
+    addRing(player.x, player.z, 0x8ff9ff, r, 0.45); burst(player.x, 0.6, player.z, 0xbff6ff, 30, 8, 0.25, 0.6); sfx('nova');
+    around(r, (e, nx, nz) => { damageEnemy(e, (18 + 20 * p) * (1 + 0.3 * f), nx, nz, 5); e.stun = Math.max(e.stun, 1.6); burst(e.x, 0.8, e.z, 0x8ff9ff, 2, 2, 0.18, 0.4); });
+  } else if (id === 'barbarian' && ph === 'end') { player.whirl = 1.2 + 0.5 * p + 0.2 * f; sfx('cut'); }
 }
 function addRelic(id) {
   if (id === 'heal' || relics.has(id)) { const m = relics.get(id); if (m) m.scale.multiplyScalar(1.18); return; }
@@ -217,6 +270,18 @@ const bulletGeo = new THREE.SphereGeometry(0.16, 8, 6);
 const bulletMat = new THREE.MeshBasicMaterial({ color: THEME.fx.bullet });
 const ebulletMat = new THREE.MeshBasicMaterial({ color: THEME.fx.enemyBullet });
 const bPool = [], ebPool = [];
+const shotGeo = {
+  orb: bulletGeo,
+  knife: new THREE.BoxGeometry(0.07, 0.07, 0.75),
+  wave: new THREE.TorusGeometry(0.75, 0.09, 6, 18, Math.PI).rotateX(Math.PI / 2),
+  axe: (() => { const h = new THREE.BoxGeometry(0.08, 0.08, 0.7), b = new THREE.BoxGeometry(0.06, 0.38, 0.3).translate(0, 0, 0.25); return mergeGeometries([h, b.translate(0, 0.12, 0)]); })(),
+};
+const shotPools = {}, goldShot = new THREE.MeshBasicMaterial({ color: 0xffd166 });
+function makeShot(kind, color) {
+  const m = new THREE.Mesh(shotGeo[kind], new THREE.MeshBasicMaterial({ color }));
+  m.add(glowSprite(color, kind === 'wave' ? 1.8 : 0.9)); scene.add(m);
+  return { m, kind, mat: m.material };
+}
 function makeBullet(enemy) {
   const m = new THREE.Mesh(bulletGeo, enemy ? ebulletMat : bulletMat);
   m.scale.set(1, 1, enemy ? 1.6 : 2.6);
@@ -225,9 +290,13 @@ function makeBullet(enemy) {
   scene.add(m); return { m };
 }
 function fire(x, z, dx, dz, speed, dmg, pierce) {
-  const b = bPool.pop() || makeBullet(false);
-  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, dmg, pierce, life: 0.9, hit: new Set() });
-  b.m.visible = true; b.m.position.set(x, 0.8, z); b.m.rotation.y = Math.atan2(dx, dz);
+  const kind = W.shot.kind;
+  const b = (shotPools[kind] ||= []).pop() || makeShot(kind, W.shot.color);
+  Object.assign(b, { x, z, vx: dx * speed, vz: dz * speed, dmg, pierce, life: W.shot.life, hit: new Set() });
+  b.m.material = W.shotGold ? goldShot : b.mat;
+  b.m.visible = true; b.m.position.set(x, 0.8, z); b.m.rotation.set(0, Math.atan2(dx, dz), 0);
+  b.m.scale.setScalar(W.shotScale * (kind === 'orb' ? 1.4 : 1));
+  if (kind === 'orb') b.m.scale.z *= 1.8;
   bullets.push(b);
 }
 const webMat = new THREE.MeshBasicMaterial({ color: 0xf4f7ff });
@@ -654,14 +723,16 @@ function banner(text, color = '#fff') {
 function resetGame() {
   for (const e of enemies) if (e.alive) { e.alive = false; e.root.visible = false; enemyPool[e.type].push(e); }
   enemies.length = 0;
-  for (const b of bullets) { b.m.visible = false; bPool.push(b); } bullets.length = 0;
+  for (const b of bullets) { b.m.visible = false; shotPools[b.kind].push(b); } bullets.length = 0;
   for (const b of ebullets) { b.m.visible = false; ebPool.push(b); } ebullets.length = 0;
   for (const g of gems) { g.m.visible = false; gemPool[g.kind].push(g); } gems.length = 0;
   for (const r of rings) scene.remove(r.m); rings.length = 0;
-  Object.assign(player, { x: 0, z: 0, hp: 120, maxHp: 120, speed: 6, inv: 0, magnet: 2.4, level: 1, xp: 0, need: 5, dead: false });
-  W = { dmgMul: 1, boltDmg: 12, boltCd: 0.55, boltT: 0, multishot: 1, pierce: 0, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 6, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, aimSpin: 2.6, dashLv: 0 };
+  const U = (k) => save.upg[k] || 0, hp0 = HERO.hp + 15 * U('hp');
+  Object.assign(player, { x: 0, z: 0, hp: hp0, maxHp: hp0, speed: HERO.speed, inv: 0, magnet: 2.4 * (1 + 0.15 * U('magnet')), level: 1, xp: 0, need: 5, dead: false, slow: 0, whirl: 0, shield: 0 });
+  const SH = HERO.shot;
+  W = { shot: SH, shotScale: 1, shotBoom: 0, shotStun: 0, shotGold: false, knock: SH.knock, dmgMul: 1 + 0.08 * U('dmg'), boltDmg: SH.dmg, boltCd: SH.cd, boltT: 0, multishot: 1, pierce: SH.pierce, orbitN: 0, orbitA: 0, novaLv: 0, novaT: 0, chainLv: 0, chainT: 0, trailTime: 6, loopPow: 1, loopBlast: 0, boomLv: 0, boomT: 0, missLv: 0, missT: 0, fireLv: 0, fireT: 0, mineLv: 0, mineT: 0, frenzy: 0, aimSpin: 2.6, dashLv: 0 };
   for (const e of dying) { e.root.visible = false; e.root.position.y = 0; e.root.rotation.x = 0; enemyPool[e.type].push(e); } dying.length = 0;
-  evoTier = 0; heroForm = 0; relics.clear(); applyForm();
+  evoTier = 0; heroForm = 0; relics.clear(); applyForm(); showWeapon(0);
   lastLoopT = -9; chain = 0; dash.t = 0; dash.hold = 0; dash.was = false; player.face = 0; aim = 0;
   for (const o of projs) scene.remove(o.m); projs.length = 0;
   trailCol.set(THEME.fx.trail);
@@ -679,7 +750,7 @@ function resetGame() {
 function startGame() {
   initAudio(); startMusic(); sfx('click');
   resetGame();
-  ['menu', 'over', 'levelup', 'paused', 'scratch'].forEach((id) => $(id).classList.add('hidden'));
+  ['menu', 'over', 'levelup', 'paused', 'scratch', 'shop'].forEach((id) => $(id).classList.add('hidden'));
   $('hud').classList.remove('hidden');
   state = 'play';
   banner(THEME.hint, P_.accent);
@@ -700,6 +771,41 @@ function togglePause() {
   else if (state === 'paused') { state = 'play'; $('paused').classList.add('hidden'); initAudio(); }
 }
 $('startBtn').addEventListener('click', startGame);
+// ---------- shop: buy/select heroes, permanent upgrades ----------
+let shopFrom = 'menu';
+const price = (k, lv) => Math.round(THEME.shop[k].base * Math.pow(lv + 1, 1.5));
+function heroLine() { $('heroLine').textContent = `${HERO.icon} ${HERO.name} — ${HERO.skill} · 🪙 ${save.gold}`; }
+function renderShop() {
+  $('shopGold').textContent = `🪙 ${save.gold} gold`;
+  $('shopHeroes').innerHTML = Object.entries(THEME.heroes).map(([id, h]) => {
+    const own = save.owned.includes(id), sel = save.hero === id;
+    const tag = sel ? '<span class="tag own">PLAYING</span>' : own ? '<span class="tag own">SELECT</span>' : `<span class="tag ${save.gold < h.price ? 'off' : ''}">🪙 ${h.price}</span>`;
+    return `<div class="sc ${sel ? 'sel' : ''}" data-hero="${id}"><div class="ic">${h.icon}</div><div><b>${h.name} · ${h.skill}</b><small>${h.skillDesc} · HP ${h.hp}</small><small class="evo">${h.evo.join(' → ')}</small></div>${tag}</div>`;
+  }).join('');
+  $('shopUpg').innerHTML = Object.entries(THEME.shop).map(([k, u]) => {
+    const lv = save.upg[k] || 0, max = lv >= u.max, pr = price(k, lv);
+    return `<div class="sc" data-upg="${k}"><div class="ic">${u.icon}</div><div><b>${u.name} <small style="display:inline">LV ${lv}/${u.max}</small></b><small>${u.desc}</small></div><span class="tag ${max || save.gold < pr ? 'off' : ''}">${max ? 'MAX' : '🪙 ' + pr}</span></div>`;
+  }).join('');
+}
+function openShop(from) { shopFrom = from; $(from).classList.add('hidden'); renderShop(); $('shop').classList.remove('hidden'); }
+$('shopBtn').addEventListener('click', () => openShop('menu'));
+$('shopBtn2').addEventListener('click', () => openShop('over'));
+$('shopBack').addEventListener('click', () => { $('shop').classList.add('hidden'); $(shopFrom).classList.remove('hidden'); heroLine(); });
+$('shop').addEventListener('click', async (e) => {
+  const c = e.target.closest('.sc'); if (!c) return;
+  initAudio();
+  if (c.dataset.hero) {
+    const id = c.dataset.hero, h = THEME.heroes[id];
+    if (!save.owned.includes(id)) { if (save.gold < h.price) { sfx('hurt'); return; } save.gold -= h.price; save.owned.push(id); sfx('level'); }
+    if (save.hero !== id) { save.hero = id; save.write(); renderShop(); await setHero(id); sfx('click'); }
+  } else if (c.dataset.upg) {
+    const k = c.dataset.upg, lv = save.upg[k] || 0;
+    if (lv >= THEME.shop[k].max || save.gold < price(k, lv)) { sfx('hurt'); return; }
+    save.gold -= price(k, lv); save.upg[k] = lv + 1; sfx('level');
+  }
+  save.write(); renderShop();
+});
+heroLine();
 $('retryBtn').addEventListener('click', startGame);
 $('resumeBtn').addEventListener('click', togglePause);
 $('endlessBtn').addEventListener('click', () => { endless = true; endlessAt = t; state = 'play'; $('over').classList.add('hidden'); banner('ENDLESS MODE', '#ffd166'); });
@@ -797,8 +903,8 @@ function onBossDead(e) {
 let runGold = 0, banked = false, bounty = 0, bountyGoal = 40, ticketReady = false;
 const coinMat = new THREE.MeshToonMaterial({ color: 0xffc83d, emissive: 0xffa000, emissiveIntensity: 0.35 });
 const coinGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.06, 14).rotateX(Math.PI / 2);
-function addGold(v) { runGold += v; $('gold').textContent = runGold; }
-function bankGold() { if (banked) return; banked = true; localStorage.setItem('gold', (+localStorage.getItem('gold') || 0) + runGold); }
+function addGold(v) { runGold = Math.round((runGold + v) * 10) / 10; $('gold').textContent = Math.floor(runGold); }
+function bankGold() { if (banked) return; banked = true; save.gold = save.gold + Math.floor(runGold); }
 function addBounty() {
   if (ticketReady || bossDead) return;
   bounty++;
@@ -989,6 +1095,7 @@ function update(dt) {
         shake = Math.max(shake, 0.25 + p * 0.3); sfx('throw'); sfx('cut');
         addRing(player.x, player.z, 0xffe14d, 4 + p * 4, 0.35);
         burst(player.x, 0.5, player.z, 0xffe14d, 10 + Math.round(p * 14), 7, 0.25, 0.45);
+        heroSkill('start');
       }
       dash.hold = 0;
     }
@@ -996,6 +1103,7 @@ function update(dt) {
     const dashing = dash.t > 0;
     if (dashing) {
       dash.t -= dt;
+      if (dash.t <= 0) heroSkill('end');
       if (dash.t <= 0 && W.dashLv > 0) { // Slingshot+: shockwave where the dash ends
         const rr = 2.5 + W.dashLv;
         addRing(player.x, player.z, 0xffe14d, rr, 0.35); sfx('boom'); shake = Math.max(shake, 0.4);
@@ -1038,6 +1146,15 @@ function update(dt) {
     hero.root.visible = player.inv > 0 ? Math.floor(t * 20) % 2 === 0 : true;
     updateTrail();
     updateHeroFx(dt);
+    if (player.whirl > 0) { // Barbarian whirlwind
+      player.whirl -= dt; hero.root.rotation.y = t * 25; W.whirlT = (W.whirlT || 0) - dt;
+      if (W.whirlT <= 0) {
+        W.whirlT = 0.15; addRing(player.x, player.z, 0xffb36b, 3.3, 0.2, true, 0.7);
+        for (const e of enemies) if (e.alive) { const dx = e.x - player.x, dz = e.z - player.z, d = Math.hypot(dx, dz); if (d < 3.3 + e.def.r) damageEnemy(e, 10 + 5 * heroForm, dx / (d || 1), dz / (d || 1), 6); }
+      }
+    }
+    player.shield -= dt; shieldMesh.visible = player.shield > 0;
+    if (shieldMesh.visible) { shieldMesh.position.set(player.x, 1, player.z); shieldMesh.material.opacity = 0.25 + Math.sin(t * 12) * 0.08; }
   }
 
   // ---- weapons ----
@@ -1050,7 +1167,7 @@ function update(dt) {
       const shots = W.multishot + (W.frenzy > 0 ? 2 : 0);
       for (let i = 0; i < shots; i++) {
         const a = base + (i - (shots - 1) / 2) * 0.16;
-        fire(player.x, player.z, Math.sin(a), Math.cos(a), 22, W.boltDmg, W.pierce);
+        fire(player.x, player.z, Math.sin(a), Math.cos(a), W.shot.speed, W.boltDmg, W.pierce);
       }
       sfx('shoot');
     }
@@ -1118,19 +1235,22 @@ function update(dt) {
     const b = bullets[i];
     b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
     b.m.position.set(b.x, 0.8, b.z);
+    if (b.kind === 'axe') b.m.rotation.x += dt * 22;
     let dead = b.life <= 0;
     if (!dead) for (const e of enemies) {
       if (!e.alive || b.hit.has(e)) continue;
-      const dx = e.x - b.x, dz = e.z - b.z, rr = e.def.r + 0.25;
+      const dx = e.x - b.x, dz = e.z - b.z, rr = e.def.r + 0.25 * W.shotScale * (b.kind === 'wave' ? 3 : 1);
       if (dx * dx + dz * dz < rr * rr) {
         b.hit.add(e);
         const sp = Math.hypot(b.vx, b.vz);
-        burst(b.x, 0.8, b.z, THEME.fx.bullet, 3, 3, 0.12, 0.25);
-        damageEnemy(e, W.boltDmg, b.vx / sp, b.vz / sp, 3.5);
+        burst(b.x, 0.8, b.z, W.shotGold ? 0xffd166 : W.shot.color, 3, 3, 0.12, 0.25);
+        damageEnemy(e, b.dmg, b.vx / sp, b.vz / sp, W.knock);
+        if (W.shotStun) e.stun = Math.max(e.stun, W.shotStun);
+        if (W.shotBoom) explode(b.x, b.z, W.shotBoom, b.dmg * 0.6, W.shot.color);
         if (b.pierce-- <= 0) { dead = true; break; }
       }
     }
-    if (dead) { b.m.visible = false; bPool.push(b); bullets.splice(i, 1); }
+    if (dead) { b.m.visible = false; shotPools[b.kind].push(b); bullets.splice(i, 1); }
   }
   for (let i = ebullets.length - 1; i >= 0; i--) {
     const b = ebullets[i];
@@ -1249,7 +1369,7 @@ function update(dt) {
         g.m.visible = false; gemPool[g.kind].push(g); gems.splice(i, 1);
         if (g.kind === 'heart') { healPlayer(25); sfx('heal'); }
         else if (g.kind === 'key') openGate();
-        else if (g.kind === 'coin') { addGold(g.value); sfx('gem', 8); }
+        else if (g.kind === 'coin') { addGold(Math.round(g.value * (1 + 0.2 * (save.upg.gold || 0)) * 10) / 10); sfx('gem', 8); }
         else if (POWER[g.kind]) usePower(g.kind);
         else { comboT = 0.6; combo++; sfx('gem', combo); gainXp(g.value); }
         continue;
@@ -1557,7 +1677,7 @@ function frame(now) {
 window.__game = {
   get state() { return state; }, get t() { return t; }, get enemies() { return enemies.length; }, get player() { return player; },
   get level() { return player.level; }, get list() { return enemies; }, get kills() { return kills; }, get gems() { return gems; }, get loops() { return loops; }, get bestLoop() { return bestLoop; }, get tier() { return evoTier; }, get form() { return heroForm; }, get relics() { return relics.size; }, gain: (v) => gainXp(v),
-  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, ticket: () => { bounty = bountyGoal - 1; addBounty(); }, get gold() { return runGold; }, get scratch() { return sc; }, warp: (n) => setArea(n), get area() { return area; }, get gateOpen() { return gate.open; }, killBoss: () => boss && boss.alive && damageEnemy(boss, 1e7), toGate: () => { const g = world.gates[gate.i]; player.x = g.x * 0.96; player.z = g.z * 0.96; }, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
+  setHold(h) { input.hold = h; }, setAim(a) { aim = a; }, get aim() { return aim; }, skipTo(s) { t = s; }, god() { player.maxHp = player.hp = 1e6; }, start: startGame, die: () => { player.inv = 0; hurtPlayer(1e9); }, ticket: () => { bounty = bountyGoal - 1; addBounty(); }, get gold() { return runGold; }, get scratch() { return sc; }, warp: (n) => setArea(n), get area() { return area; }, get gateOpen() { return gate.open; }, killBoss: () => boss && boss.alive && damageEnemy(boss, 1e7), toGate: () => { const g = world.gates[gate.i]; player.x = g.x * 0.96; player.z = g.z * 0.96; }, zoom: (k) => CAM_OFF.set(0, 19, 11).multiplyScalar(k), power: (k) => usePower(k), spawn: (type, x, z) => spawnEnemy(type, x, z), upgrade: (id) => { const u = UPG.find((v) => v.id === id); upLv[id] = (upLv[id] || 0) + 1; u.apply(); },
 };
 
 updateHud();
